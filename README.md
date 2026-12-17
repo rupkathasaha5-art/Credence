@@ -12,7 +12,11 @@ Drafts are private. Closed events disappear from discovery, but their shared URL
 
 ## Registration and waitlists
 
-Students and external guests can register from an event’s public link. The form requires a name, email and eligible participant type. College or organization is optional. Each normalized email is unique within an event. A successful registration confirms the seat on screen. QR tickets and email delivery remain pending for M6.
+Students and external guests can register from an event’s public link. The form requires a name, email and eligible participant type. College or organization is optional. Each normalized email is unique within an event. A confirmed seat opens **My ticket** at `/ticket`. The ticket shows the attendee, event, venue, local date and start time, a manual code and a QR. Use **Save ticket** to print or save a local PDF. The latest ticket stays in page memory until reload, sign-in or sign-out. Save it before refreshing, especially if email is unavailable.
+
+Confirmation assigns a random 96-bit code in the seat transaction. A sparse unique index prevents code reuse. Waiting entries receive their code only when promoted. The QR encodes the code alone. Credence renders the PNG in memory for the screen and email attachment. MongoDB stores ticket and delivery metadata only.
+
+After confirmation, Nodemailer sends the ticket to the registered address. **Sent** means the SMTP server accepted the message. Delivery errors leave the seat intact. Choose **Retry email** on the ticket to resend the same code. An atomic delivery claim blocks concurrent sends, expires after two minutes if interrupted and prevents resending a successfully submitted message. Retries are limited to six per IP per minute. Without SMTP settings, the page offers a local copy and reports email as unavailable.
 
 To enable a waitlist, enter a capacity in the event builder and turn **Waitlist** on. When seats run out, applicants explicitly choose **Join waitlist**. If a seat fills while someone is completing the form, the page asks them to opt in. A waitlisted person sees their position and can use **Check status** while the page remains open. The private status key stays in page memory and is lost on reload.
 
@@ -21,11 +25,12 @@ Organizers can increase capacity, then use **Confirm seat** in the event’s wai
 | Request | Behavior |
 | --- | --- |
 | POST /api/public/events/:slug/registrations | Accepts name, email, type, optional organization and joinWaitlist. Returns confirmed or waitlisted with a position and private status key. |
-| POST /api/public/events/:slug/registrations/status | Checks an event-specific status key without returning attendee information. |
+| POST /api/public/events/:slug/registrations/status | Requires the event-specific private key. Returns the waiting position, closure or the confirmed ticket. |
+| POST /api/public/events/:slug/registrations/retry | Requires the same private key. Retries delivery to the original address only. |
 | GET /api/events/:id/waitlist | Lists the owner’s queue with server-calculated positions and promotion availability. |
 | POST /api/events/:id/waitlist/:registrationId/promote | Confirms only the first waiting person when a seat is available. |
 
-Registration requires MongoDB Atlas or a replica set. Local preview and integration tests start a temporary single-node replica set. Each transaction writes the event sequence first, serializing seat decisions against concurrent admissions, edits and closure. The registration and reservation counters commit together. A unique event/email index prevents duplicates. The event/status/sequence index supports queue ordering. MongoDB aggregation calculates positions using a count at entry and ordered document numbers for subsequent reads. Only a digest of the waitlist status key is stored.
+Registration requires MongoDB Atlas or a replica set. Local preview and integration tests start a temporary single-node replica set. Each transaction writes the event sequence first, serializing seat decisions against concurrent admissions, edits and closure. The registration and reservation counters commit together. A unique event/email index prevents duplicates. The event/status/sequence index supports queue ordering. MongoDB aggregation calculates positions using a count at entry and ordered document numbers for subsequent reads. Only a digest of the private status key is stored.
 
 ## Accounts
 
@@ -112,5 +117,5 @@ Playwright compares sign-in and event builder layouts and computed styles agains
 - `client/src` contains the React application. `server` contains the Express API, configuration and MongoDB startup. The client uses same-origin API requests.
 - The following integration settings are reserved for later milestones. No external providers are called during local checks.
 - Reusable template assets and certificate PDFs will use Cloudinary with separate access controls. MongoDB will store references and metadata only.
-- Use sandbox SMTP credentials from Ethereal or an equivalent service in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`. Ticket and certificate delivery will use Nodemailer.
+- Use sandbox SMTP credentials from Ethereal or an equivalent service in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`. Use a plain email address for `MAIL_FROM`. Nodemailer uses implicit TLS on port 465 and requires STARTTLS on other ports (default 587). Restart the server after changing settings. The disposable local preview skips live email.
 - Configure `AI_MODEL` and `AI_API_KEY` when the feedback provider is selected. Only anonymized responses and response IDs go to the model. Metrics come from MongoDB aggregation.

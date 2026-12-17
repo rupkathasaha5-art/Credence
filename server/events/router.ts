@@ -1,3 +1,4 @@
+import type { Mailer } from '../registrations/tickets.js'
 import { randomBytes } from 'node:crypto'
 import express, { Router, type Response } from 'express'
 import { fileTypeFromBuffer } from 'file-type'
@@ -77,7 +78,7 @@ function invalid(res: Response, message = 'Check the event fields.') {
   res.status(400).json({ code: 'INVALID_EVENT', message })
 }
 
-export function publicEvents(store?: CoverStore) {
+export function publicEvents(store?: CoverStore, mailer?: Mailer) {
   const router = Router()
   router.get('/', async (req, res) => {
     const parsed = discoveryQuery.safeParse(req.query)
@@ -99,7 +100,7 @@ export function publicEvents(store?: CoverStore) {
       hasNext: rows.length > limit,
     })
   })
-  router.use('/:slug/registrations', registrations())
+  router.use('/:slug/registrations', registrations(mailer))
   router.get('/:slug', async (req, res) => {
     const event = await Event.findOne({
       slug: req.params.slug,
@@ -111,7 +112,7 @@ export function publicEvents(store?: CoverStore) {
   return router
 }
 
-export function eventRouter(config: Config, store?: CoverStore) {
+export function eventRouter(config: Config, store?: CoverStore, mailer?: Mailer) {
   const router = Router()
   router.use(requireUser(config, 'organizer'))
   router.param('id', async (_req, res, next, id: string) => {
@@ -122,7 +123,7 @@ export function eventRouter(config: Config, store?: CoverStore) {
     next()
   })
   router.use('/:id/staff', manageStaff())
-  router.use('/:id/waitlist', waitlist())
+  router.use('/:id/waitlist', waitlist(mailer))
   router.get('/', async (_req, res) => {
     const events = await Event.find({ ownerId: res.locals.user.id }).sort({ startAt: 1 })
     res.json({ events: events.map((event) => managed(event, store)) })

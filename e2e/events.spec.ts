@@ -31,14 +31,21 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
   await page.getByRole('switch', { name: 'Waitlist' }).click()
   await page.getByRole('button', { name: /Publish event/ }).click()
   const url = await page.locator('.event-link').innerText()
-  const guest = await browser.newPage()
+  const guest = await browser.newPage({ viewport: page.viewportSize() })
   try {
     await guest.goto(url)
     await guest.getByLabel('Full name').fill('Alex Student')
     await guest.getByLabel('Email address').fill('alex@example.org')
     await guest.getByRole('button', { name: /Register for free/ }).click()
-    await expect(guest.getByRole('heading', { name: 'You’re registered!' })).toBeVisible()
-    await guest.reload()
+    await expect(guest.getByRole('heading', { name: 'Your ticket is ready' })).toBeVisible()
+    const code = await guest.locator('.ticket-top .pill').innerText()
+    await expect(guest.locator('.ticket-card')).toContainText('Alex Student')
+    await expect(guest.locator('.ticket-card')).toContainText('Email unavailable')
+    await expect(guest.locator('img.qr')).toHaveJSProperty('naturalWidth', 330)
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      guest.viewportSize()?.width,
+    )
+    await guest.getByText('View event page').click()
     await guest.getByLabel('Full name').fill('External Guest')
     await guest.getByLabel('Email address').fill('guest@example.org')
     await guest.getByLabel('I’m attending as').selectOption('external')
@@ -51,7 +58,9 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
     await page.getByRole('button', { name: 'Confirm seat' }).click()
     await expect(page.getByText('No one is waiting.')).toBeVisible()
     await guest.getByRole('button', { name: 'Check status' }).click()
-    await expect(guest.getByRole('heading', { name: 'You’re registered!' })).toBeVisible()
+    await expect(guest.getByRole('heading', { name: 'Your ticket is ready' })).toBeVisible()
+    await expect(guest.locator('.ticket-top .pill')).not.toHaveText(code)
+    await expect(guest.locator('.ticket-card')).toContainText('External Guest')
   } finally {
     await guest.close()
   }

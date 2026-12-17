@@ -9,7 +9,14 @@ import mongoose from 'mongoose'
 import { resolve } from 'node:path'
 import type { Config } from './config.js'
 
-export function createApp(config: Config, serveClient = false, covers = cloudinaryCovers(config)) {
+import { ticketMailer } from './registrations/tickets.js'
+
+export function createApp(
+  config: Config,
+  serveClient = false,
+  covers = cloudinaryCovers(config),
+  mailer = ticketMailer(config),
+) {
   const app = express()
   app.disable('x-powered-by')
   app.use(
@@ -18,7 +25,7 @@ export function createApp(config: Config, serveClient = false, covers = cloudina
       contentSecurityPolicy: {
         directives: {
           'upgrade-insecure-requests': config.NODE_ENV === 'production' ? [] : null,
-          'img-src': ["'self'", 'blob:', 'https://res.cloudinary.com'],
+          'img-src': ["'self'", 'blob:', 'data:', 'https://res.cloudinary.com'],
         },
       },
     }),
@@ -37,8 +44,8 @@ export function createApp(config: Config, serveClient = false, covers = cloudina
   app.use('/api/auth', authRouter(config))
   app.use('/api/assignments', assignments(config))
   app.use('/api/invitations', invitations(config))
-  app.use('/api/events', eventRouter(config, covers))
-  app.use('/api/public/events', publicEvents(covers))
+  app.use('/api/events', eventRouter(config, covers, mailer))
+  app.use('/api/public/events', publicEvents(covers, mailer))
   app.get('/api/health', (_req, res) => {
     const ready = mongoose.connection.readyState === 1
     res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'unavailable' })

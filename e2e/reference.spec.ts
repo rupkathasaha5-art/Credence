@@ -28,6 +28,70 @@ async function appearance(target: Locator) {
 }
 
 if (existsSync(source)) {
+  test('ticket matches the local reference after retrying email', async ({ page, context }) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    await reference
+      .locator('[data-screen=ticket]')
+      .first()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    const slug = 'sample'
+    const event = {
+      slug,
+      name: 'Spring Tech Summit 2026',
+      venue: 'IIT (ISM) Dhanbad · Main Auditorium',
+      availability: 'open',
+      audience: ['student'],
+      startAt: '2026-04-28T09:00:00Z',
+      timeZone: 'UTC',
+    }
+    const receipt = {
+      ...event,
+      eventName: event.name,
+      status: 'confirmed',
+      code: 'CR-2841',
+      name: 'Aarav Sharma',
+      type: 'student',
+      email: 'aarav@email.com',
+      date: 'Tuesday, April 28',
+      time: '9:00 AM',
+      statusKey: 'private',
+      qr: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    }
+    await page.route('**/api/public/events/sample', (r) => r.fulfill({ json: { event } }))
+    await page.route('**/registrations', (r) =>
+      r.fulfill({ json: { ...receipt, delivery: 'failed' } }),
+    )
+    await page.route('**/registrations/retry', (r) =>
+      r.fulfill({ json: { ...receipt, delivery: 'sent' } }),
+    )
+    await page.goto('/events/sample')
+    await page.getByLabel('Full name').fill(receipt.name)
+    await page.getByLabel('Email address').fill(receipt.email)
+    await page.getByRole('button', { name: /Register for free/ }).click()
+    await page.getByText('Retry email').click()
+    await expect(page.getByText(/Sent to aarav/)).toBeVisible()
+    for (const tab of [page, reference]) {
+      await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+      await tab.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    }
+    for (const selector of [
+      '.headrow h1',
+      '.ticket-card',
+      '.ticket-top',
+      '.ticket-body',
+      '.ticket-body .layout-even',
+      '.ticket-card .secondary',
+    ]) {
+      const target = '.screen.active ' + selector
+      expect
+        .soft(await appearance(page.locator(target)), target)
+        .toEqual(await appearance(reference.locator(target)))
+    }
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.locator('.ticket-card')).toBeVisible()
+    await expect(page.locator('.ticket-footer button')).toBeHidden()
+  })
   test('event builder matches the local design reference', async ({ page, context }, info) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)

@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { PNG } from 'pngjs'
+import type { Mailer } from '../server/registrations/tickets.js'
 import { randomBytes } from 'node:crypto'
 import mongoose from 'mongoose'
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core'
@@ -12,6 +15,8 @@ import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
 
+const mail = vi.fn<Mailer>(async () => undefined)
+const jsQR: typeof import('jsqr').default = createRequire(import.meta.url)('jsqr')
 const origin = 'http://localhost:5173'
 const fields = {
   name: 'Design for everyone',
@@ -65,7 +70,7 @@ beforeAll(async () => {
     Assignment.init(),
     Registration.init(),
   ])
-  app = createApp(config, false, store)
+  app = createApp(config, false, store, mail)
   owner = await account('owner')
   other = await account('other')
   staff = await account('crew')
@@ -125,13 +130,19 @@ describe('public registration', () => {
   }
   it('validates both types, limits duplicate emails per event and rejects private or closed events', async () => {
     const event = await publish(null)
-    await submit(event).expect(201, { status: 'confirmed' })
+    const first = (await submit(event).expect(201)).body
+    expect(first).toMatchObject({ status: 'confirmed', delivery: 'sent', email: data.email })
     await submit(event, { email: ' STUDENT@example.org ' }).expect(409)
-    await submit(event, {
-      email: 'guest@example.org',
-      type: 'external',
-      organization: 'Example College',
-    }).expect(201, { status: 'confirmed' })
+    const guest = (
+      await submit(event, {
+        email: 'guest@example.org',
+        type: 'external',
+        organization: 'Example College',
+      }).expect(201)
+    ).body
+    expect(guest.status).toBe('confirmed')
+    expect(guest.code).not.toBe(first.code)
+    expect(guest.qr).not.toBe(first.qr)
     for (const invalid of [
       { email: 'no' },
       { name: '  ' },
@@ -151,6 +162,47 @@ describe('public registration', () => {
     expect(await Registration.countDocuments({ eventId: event.id })).toBe(2)
     const details = await request(app).get('/api/public/events/' + event.slug)
     expect(details.text).not.toContain(data.email)
+  })
+  it('decodes the emailed PNG and retries failed delivery once with the same private ticket', async () => {
+    const event = await publish(1)
+    mail.mockClear().mockRejectedValueOnce(new Error('SMTP unavailable'))
+    const receipt = (await submit(event).expect(201)).body
+    expect(receipt.delivery).toBe('failed')
+    expect(receipt.code).toMatch(/^CR(-[A-F0-9]{4}){6}$/)
+    const retry = (slug: string, body: object = { statusKey: receipt.statusKey }) =>
+      request(app)
+        .post('/api/public/events/' + slug + '/registrations/retry')
+        .set('Origin', origin)
+        .send(body)
+    await retry((await publish(1)).slug).expect(404)
+    await retry(event.slug, { statusKey: receipt.statusKey, email: 'other@example.org' }).expect(
+      400,
+    )
+    await retry(event.slug, { statusKey: receipt.code }).expect(400)
+    const results = await Promise.all([retry(event.slug), retry(event.slug)])
+    for (const result of results) expect(result.body.code).toBe(receipt.code)
+    await retry(event.slug).expect(200, { ...receipt, delivery: 'sent' })
+    expect(mail).toHaveBeenCalledTimes(2)
+    const message = mail.mock.calls[1]![0]
+    expect(message.to).toBe(data.email)
+    for (const field of [
+      fields.name,
+      fields.venue,
+      data.name,
+      receipt.code,
+      'May 5, 2030',
+      '9:30 AM',
+    ])
+      expect(message.text).toContain(field)
+    expect(message.text).not.toContain(receipt.statusKey)
+    const png = message.attachments[0]!.content
+    expect(receipt.qr).toBe('data:image/png;base64,' + png.toString('base64'))
+    const { width, height, data: pixels } = PNG.sync.read(png)
+    expect(jsQR(new Uint8ClampedArray(pixels), width, height)?.data).toBe(receipt.code)
+    const stored = await Registration.findOne({ eventId: event.id }).select('+statusDigest').lean()
+    expect(stored?.ticketCode).toBe(receipt.code)
+    expect(JSON.stringify(stored)).not.toContain(receipt.statusKey)
+    expect(JSON.stringify(stored)).not.toContain(png.toString('base64'))
   })
   it('serializes the final seat and prevents capacity reductions below attendance', async () => {
     const event = await publish(2)
@@ -180,7 +232,11 @@ describe('public registration', () => {
       .body
     expect(a.status).toBe('waitlisted')
     expect([a.position, b.position]).toEqual([1, 2])
-    expect(a).not.toHaveProperty('ticket')
+    expect(a).not.toHaveProperty('code')
+    expect(
+      await Registration.countDocuments({ eventId: event.id, ticketCode: { $exists: true } }),
+    ).toBe(1)
+    expect(mail.mock.calls.some(([message]) => message.to === second.email)).toBe(false)
     const path = '/' + event.id + '/waitlist'
     const list = (cookie: string) =>
       request(app)
@@ -210,7 +266,14 @@ describe('public registration', () => {
         .post('/api/public/events/' + event.slug + '/registrations/status')
         .set('Origin', origin)
         .send({ statusKey })
-    await check(a.statusKey).expect(200, { status: 'confirmed' })
+    const promoted = (await check(a.statusKey).expect(200)).body
+    expect(promoted).toMatchObject({
+      status: 'confirmed',
+      email: second.email,
+      delivery: 'sent',
+      code: expect.any(String),
+    })
+    expect(mail.mock.calls.filter(([message]) => message.to === second.email)).toHaveLength(1)
     await check(b.statusKey).expect(200, { status: 'waitlisted', position: 1 })
     await check('0'.repeat(64)).expect(404)
     expect(await Registration.countDocuments({ eventId: event.id, status: 'confirmed' })).toBe(2)

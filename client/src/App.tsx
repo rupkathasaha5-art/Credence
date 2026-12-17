@@ -1,3 +1,5 @@
+import { TicketPage } from './events/TicketPage.js'
+import type { Ticket } from '../../shared/registration.js'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Identity, PublicUser } from '../../shared/auth.js'
@@ -67,6 +69,11 @@ export function App() {
   const navigate = useNavigate()
   const { state } = useLocation()
   const [user, setUser] = useState<PublicUser | null>()
+  const [ticket, setTicket] = useState<Ticket>()
+  function showTicket(value: Ticket) {
+    setTicket(value)
+    navigate('/ticket')
+  }
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, notify] = useState('')
@@ -87,9 +94,12 @@ export function App() {
     return () => window.clearTimeout(timer)
   }, [message])
   function destination(identity: PublicUser | null) {
-    return identity?.role === 'organizer' && state?.createEvent ? '/events/new' : workspace(identity)
+    return identity?.role === 'organizer' && state?.createEvent
+      ? '/events/new'
+      : workspace(identity)
   }
   function signedIn(identity: PublicUser) {
+    setTicket(undefined)
     setUser(identity)
     navigate(destination(identity), { replace: true })
     notify('Signed in successfully.')
@@ -99,6 +109,7 @@ export function App() {
     setBusy(true)
     try {
       await api<void>('/auth/logout', {})
+      setTicket(undefined)
       setUser(null)
       navigate('/login', { replace: true })
       notify('You’re signed out.')
@@ -128,7 +139,14 @@ export function App() {
   const organizer = user?.role === 'organizer'
   const content = user && <Workspace user={user} signOut={signOut} busy={busy} />
   return (
-    <Shell user={user} notify={notify} message={message} signOut={signOut} busy={busy}>
+    <Shell
+      hasTicket={!!ticket}
+      user={user}
+      notify={notify}
+      message={message}
+      signOut={signOut}
+      busy={busy}
+    >
       <Routes>
         <Route path="/" element={<Home user={user} />} />
         <Route path="/events" element={<Discover />} />
@@ -145,7 +163,27 @@ export function App() {
           path="/events/new"
           element={organizer ? <EventBuilder notify={notify} /> : redirect}
         />
-        <Route path="/events/:slug" element={<PublicEvent organizer={organizer} />} />
+        <Route
+          path="/events/:slug"
+          element={<PublicEvent organizer={organizer} onTicket={showTicket} />}
+        />
+        <Route
+          path="/ticket"
+          element={
+            ticket ? (
+              <TicketPage
+                ticket={ticket}
+                update={(latest) =>
+                  setTicket((current) =>
+                    current?.statusKey === latest.statusKey ? latest : current,
+                  )
+                }
+              />
+            ) : (
+              <Navigate to="/events" replace />
+            )
+          }
+        />
         <Route path="/manage" element={organizer ? <EventList /> : redirect} />
         <Route
           path="/manage/:id"

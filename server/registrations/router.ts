@@ -1,3 +1,4 @@
+import { confirmation, ticket, type Mailer } from './tickets.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { Router, type RequestHandler, type ErrorRequestHandler } from 'express'
 import mongoose from 'mongoose'
@@ -50,17 +51,15 @@ function admissionErrors(): ErrorRequestHandler {
     if (error instanceof AdmissionError)
       res.status(error.status).json({ code: error.code, message: error.message })
     else if (error.code === 11000)
-      res
-        .status(409)
-        .json({
-          code: 'DUPLICATE',
-          message: 'This email is already registered or on the waitlist for this event.',
-        })
+      res.status(409).json({
+        code: 'DUPLICATE',
+        message: 'This email is already registered or on the waitlist for this event.',
+      })
     else next(error)
   }
 }
 
-export function registrations() {
+export function registrations(mailer?: Mailer) {
   const router = Router({ mergeParams: true })
   router.use(
     rateLimit({
@@ -92,32 +91,45 @@ export function registrations() {
       const waiting = state === 'waitlist'
       if (waiting && !joinWaitlist)
         throw new AdmissionError('WAITLIST_ONLY', 'All seats are taken. Join the waitlist instead.')
-      const secret = waiting ? randomBytes(32).toString('hex') : undefined
+      const secret = randomBytes(32).toString('hex')
       const status = waiting ? 'waitlisted' : 'confirmed'
-      await new Registration({
+      const record = await new Registration({
         ...data,
         eventId: event._id,
         status,
         sequence: event.sequence,
-        statusDigest: secret ? digest(secret) : undefined,
-        confirmedAt: waiting ? undefined : new Date(),
+        statusDigest: digest(secret),
+        ...(waiting ? {} : confirmation()),
       }).save({ session })
       await Event.updateOne(
         { _id: event._id },
         { $inc: waiting ? { waiting: 1 } : { reservedSeats: 1 } },
         { session, timestamps: false },
       )
-      if (!waiting) return { status }
+      if (!waiting) return { event, record, statusKey: secret }
       const [row] = await Registration.aggregate([
         { $match: { eventId: event._id, status: 'waitlisted' } },
         { $count: 'position' },
       ]).session(session)
       return { status, position: row.position, statusKey: secret }
     })
+    if (result.record)
+      return void res.status(201).json({
+        ...(await ticket(result.event, result.record, mailer, true)),
+        statusKey: result.statusKey,
+      })
     res.status(201).json(result)
   }
   router.post('/', register)
-  router.post('/status', async (req, res) => {
+  router.post(
+    '/retry',
+    rateLimit({
+      windowMs: 60000,
+      limit: 6,
+      message: { code: 'RATE_LIMIT', message: 'Please wait a minute before retrying email.' },
+    }),
+  )
+  router.post(['/status', '/retry'], async (req, res) => {
     const input = z
       .strictObject({ statusKey: z.string().regex(/^[a-f0-9]{64}$/) })
       .safeParse(req.body)
@@ -141,14 +153,22 @@ export function registrations() {
             },
           },
           { $match: { statusDigest: key } },
-          { $project: { _id: 0, status: 1, position: 1 } },
+          { $project: { _id: 1, status: 1, position: 1 } },
         ])
       : []
     if (!record)
       return void res
         .status(404)
         .json({ code: 'NOT_FOUND', message: 'Waitlist entry unavailable.' })
-    if (record.status === 'confirmed') return void res.json({ status: 'confirmed' })
+    if (event && record.status === 'confirmed') {
+      const confirmed = await Registration.findById(record._id).orFail()
+      return void res.json({
+        ...(await ticket(event, confirmed, mailer, req.path === '/retry')),
+        statusKey: input.data.statusKey,
+      })
+    }
+    if (req.path === '/retry')
+      return void res.status(404).json({ code: 'NOT_FOUND', message: 'Ticket unavailable.' })
     if (event?.status === 'closed') return void res.json({ status: 'closed' })
     res.json({ status: 'waitlisted', position: record.position })
   })
@@ -156,7 +176,7 @@ export function registrations() {
   return router
 }
 
-export function waitlist() {
+export function waitlist(mailer?: Mailer) {
   const router = Router()
   router.get('/', async (_req, res) => {
     const event = res.locals.event
@@ -174,7 +194,7 @@ export function waitlist() {
     res.json({ entries, canPromote: event.status === 'published' && hasSeat(event) })
   })
   router.post('/:registrationId/promote', async (req, res) => {
-    await mongoose.connection.transaction(async (session) => {
+    const promoted = await mongoose.connection.transaction(async (session) => {
       const event = await lockEvent(
         { _id: res.locals.event._id.toString(), ownerId: res.locals.user.id },
         session,
@@ -190,15 +210,17 @@ export function waitlist() {
       if (!hasSeat(event))
         throw new AdmissionError('FULL', 'Increase capacity to make a seat available.')
       first.status = 'confirmed'
-      first.confirmedAt = new Date()
+      first.set(confirmation())
       await first.save({ session })
       await Event.updateOne(
         { _id: event._id },
         { $inc: { waiting: -1, reservedSeats: 1 } },
         { session, timestamps: false },
       )
+      return { event, first }
     })
-    res.json({ status: 'confirmed' })
+    const { delivery } = await ticket(promoted.event, promoted.first, mailer, true)
+    res.json({ status: 'confirmed', delivery })
   })
   router.use(admissionErrors())
   return router

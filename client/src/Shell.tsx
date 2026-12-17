@@ -27,6 +27,7 @@ const pages = [
 ] as const
 
 type Props = {
+  hasTicket: boolean
   user: PublicUser | null
   message: string
   notify: (message: string) => void
@@ -35,7 +36,7 @@ type Props = {
   children: ReactNode
 }
 
-export function Shell({ user, message, notify, signOut, busy, children }: Props) {
+export function Shell({ hasTicket, user, message, notify, signOut, busy, children }: Props) {
   const navigate = useNavigate()
   const { pathname, hash } = useLocation()
   const browsing =
@@ -45,6 +46,7 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
       ? [
           ['⌂', 'Home', '/'],
           ['◉', 'Explore events', '/events'],
+          ...(hasTicket ? [['▤', 'My ticket', '/ticket'] as const] : []),
           ['＋', 'Create event', '/events/new'],
           ['↪', 'Sign in', '/login'],
         ]
@@ -115,7 +117,8 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
       navigate(path)
     } else if (path === '/' || path === '/events') {
       navigate(path)
-    } else if (path === '/ticket') {
+    } else if (path === '/ticket' && hasTicket) navigate(path)
+    else if (path === '/ticket') {
       notify('Your ticket is available after event registration.')
     } else {
       notify('This page is not available yet.')

@@ -1,3 +1,4 @@
+import type { Ticket } from '../../../shared/registration.js'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { EventDetails, ManagedEvent } from '../../../shared/events.js'
@@ -273,7 +274,13 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
   )
 }
 
-export function PublicEvent({ organizer }: { organizer: boolean }) {
+export function PublicEvent({
+  organizer,
+  onTicket,
+}: {
+  organizer: boolean
+  onTicket: (ticket: Ticket) => void
+}) {
   const { slug } = useParams()
   return (
     <EventData<{ event: EventDetails }> path={'/public/events/' + slug}>
@@ -331,7 +338,7 @@ export function PublicEvent({ organizer }: { organizer: boolean }) {
                 </div>
               </article>
             </article>
-            <RegistrationForm event={event} />
+            <RegistrationForm onTicket={onTicket} event={event} />
           </div>
         </>
       )}

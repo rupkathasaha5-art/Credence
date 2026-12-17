@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import {
   registrationInput,
   type RegistrationResult,
+  type Ticket,
   type Queue,
 } from '../../../shared/registration.js'
 import type { EventDetails, ManagedEvent } from '../../../shared/events.js'
@@ -9,9 +10,15 @@ import { api, ApiError, errorMessage } from '../api.js'
 import { EventData, audienceNames, type Notify } from './EventData.js'
 import './registration.css'
 
-export function RegistrationForm({ event }: { event: EventDetails }) {
+export function RegistrationForm({
+  event,
+  onTicket,
+}: {
+  event: EventDetails
+  onTicket: (ticket: Ticket) => void
+}) {
   const [availability, setAvailability] = useState(event.availability)
-  const [result, setResult] = useState<RegistrationResult>()
+  const [result, setResult] = useState<Extract<RegistrationResult, { status: 'waitlisted' }>>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const path = '/public/events/' + event.slug + '/registrations'
@@ -27,7 +34,9 @@ export function RegistrationForm({ event }: { event: EventDetails }) {
     setBusy(true)
     setError('')
     try {
-      setResult(await api<RegistrationResult>(path, data.data))
+      const result = await api<RegistrationResult>(path, data.data)
+      if (result.status === 'confirmed') onTicket(result)
+      else setResult(result)
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === 'WAITLIST_ONLY') setAvailability('waitlist')
@@ -45,10 +54,10 @@ export function RegistrationForm({ event }: { event: EventDetails }) {
     setError('')
     try {
       const latest = await api<
-        { status: 'closed' | 'confirmed' } | { status: 'waitlisted'; position: number }
+        Ticket | { status: 'closed' } | { status: 'waitlisted'; position: number }
       >(path + '/status', { statusKey: result.statusKey })
       if (latest.status === 'waitlisted') setResult({ ...result, position: latest.position })
-      else if (latest.status === 'confirmed') setResult({ status: 'confirmed' })
+      else if (latest.status === 'confirmed') onTicket(latest)
       else {
         setResult(undefined)
         setAvailability('closed')
@@ -63,26 +72,16 @@ export function RegistrationForm({ event }: { event: EventDetails }) {
   if (result)
     return (
       <aside className="card lift" role="status">
-        {result.status === 'confirmed' ? (
-          <>
-            <span className="eyebrow">✓ CONFIRMED</span>
-            <h2>You’re registered!</h2>
-            <p className="sub">Your seat is confirmed for {event.name}.</p>
-          </>
-        ) : (
-          <>
-            <span className="eyebrow">WAITLISTED</span>
-            <h2>You’re on the waitlist</h2>
-            <p className="sub">
-              Your position is <b>#{result.position}</b>. You don’t have a confirmed seat yet. Keep
-              this page open to check for updates.
-            </p>
-            <button className="btn secondary small mt-4" disabled={busy} onClick={refresh}>
-              {busy ? 'Checking…' : 'Check status'}
-            </button>
-            {error && <p role="alert">{error}</p>}
-          </>
-        )}
+        <span className="eyebrow">WAITLISTED</span>
+        <h2>You’re on the waitlist</h2>
+        <p className="sub">
+          Your position is <b>#{result.position}</b>. You don’t have a confirmed seat yet. Keep this
+          page open to check for updates.
+        </p>
+        <button className="btn secondary small mt-4" disabled={busy} onClick={refresh}>
+          {busy ? 'Checking…' : 'Check status'}
+        </button>
+        {error && <p role="alert">{error}</p>}
       </aside>
     )
   if (availability === 'closed' || availability === 'full')
@@ -175,8 +174,12 @@ export function Waitlist({ event, notify }: { event: ManagedEvent; notify: Notif
     setPending(true)
     setError('')
     try {
-      await api(path + '/' + id + '/promote', {})
-      notify('Seat confirmed.')
+      const { delivery } = await api<{ delivery: string }>(path + '/' + id + '/promote', {})
+      notify(
+        delivery === 'sent'
+          ? 'Seat confirmed. Ticket emailed.'
+          : 'Seat confirmed. Ticket email unavailable. The attendee can use Check status.',
+      )
     } catch (error) {
       setError(errorMessage(error))
     } finally {

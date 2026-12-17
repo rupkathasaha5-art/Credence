@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from 'express'
+import { checkIns } from './checkin/router.js'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { authRouter } from './auth/router.js'
@@ -24,6 +25,7 @@ export function createApp(
       strictTransportSecurity: config.NODE_ENV === 'production',
       contentSecurityPolicy: {
         directives: {
+          'worker-src': ["'self'", 'blob:'],
           'upgrade-insecure-requests': config.NODE_ENV === 'production' ? [] : null,
           'img-src': ["'self'", 'blob:', 'data:', 'https://res.cloudinary.com'],
         },
@@ -42,6 +44,7 @@ export function createApp(
     next()
   })
   app.use('/api/auth', authRouter(config))
+  app.use('/api/check-in', checkIns(config))
   app.use('/api/assignments', assignments(config))
   app.use('/api/invitations', invitations(config))
   app.use('/api/events', eventRouter(config, covers, mailer))

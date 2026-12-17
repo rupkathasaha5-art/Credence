@@ -71,11 +71,19 @@ The temporary local server deliberately runs without Cloudinary credentials. You
 
 In **Event management**, select a draft or published event. Under **Check-in staff**, enter the staff member’s email, choose **Create invitation**, and copy the private link. Share it directly with the intended person through a trusted channel. Credence does not send an email or independently verify mailbox ownership. Anyone with the link could claim a new account. The link is displayed once, expires in 24 hours and can be used once. Remove and recreate an invitation if it is lost or expired.
 
-New staff set a name and password. Existing staff confirm their password. Acceptance signs the browser into the staff account. Staff see only their assigned published events at `/check-in`. Draft assignments appear after publication. Closing the event or removing the assignment blocks subsequent desk requests immediately. Open staff screens refresh on focus and every 30 seconds. Ticket scanning belongs to M7.
+New staff set a name and password. Existing staff confirm their password. Acceptance signs the browser into the staff account. Staff see only their assigned published events at `/check-in`. Draft assignments appear after publication. Closing the event or removing the assignment blocks subsequent desk requests immediately. The assignment list refreshes on focus and every 30 seconds.
 
 - Owners use GET and POST `/api/events/:id/staff` and DELETE `/api/events/:id/staff/:assignmentId`.
 - The browser sends the private link fragment to POST `/api/invitations/inspect` and POST `/api/invitations/accept` in the request body. MongoDB stores a SHA-256 digest of the random token and an expiry. An atomic update consumes the digest. Unique indexes prevent duplicate event/email and event/user assignments.
 - Staff use GET `/api/assignments` and GET `/api/assignments/:eventId`. The server checks the current role, assignment and publication status on each request.
+
+## On-site check-in
+
+Assigned staff choose **Open desk** at `/check-in`. Organizers select **Open check-in desk** on a published event’s management page. The desk requires a connection. Choose **Start camera scan** and grant camera access over HTTPS or localhost. Camera frames stay on the device. The scanner stops after one QR, when hidden or when leaving the desk. If permission is denied, enter the ticket code manually. Spaces, letter case and hyphens are flexible.
+
+- GET `/api/check-in/:id` returns the authorized event desk, live event tally and up to ten recent arrivals with masked codes. It refreshes after validation, on focus and every 15 seconds.
+- POST `/api/check-in/:id` accepts `code` and `source` (`camera` or `manual`). The server returns 201 for an accepted arrival or 200 with `used`, `invalid` or `wrong-event` for a rejected ticket. Invalid and wrong-event results disclose no attendee details. The limit is 120 submissions per operator per minute.
+- Only the event owner and assigned staff can access a published desk. The transaction checks current access, confirmation and ticket ownership. It coordinates writes with event closure and staff removal. A unique event and registration index protects the original arrival, operator, method and server timestamp. If the connection drops, scan again to confirm the outcome.
 
 ## Quick start
 

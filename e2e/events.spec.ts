@@ -39,6 +39,7 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
     await guest.getByRole('button', { name: /Register for free/ }).click()
     await expect(guest.getByRole('heading', { name: 'Your ticket is ready' })).toBeVisible()
     const code = await guest.locator('.ticket-top .pill').innerText()
+    const image = await guest.locator('img.qr').getAttribute('src')
     await expect(guest.locator('.ticket-card')).toContainText('Alex Student')
     await expect(guest.locator('.ticket-card')).toContainText('Email unavailable')
     await expect(guest.locator('img.qr')).toHaveJSProperty('naturalWidth', 330)
@@ -61,6 +62,42 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
     await expect(guest.getByRole('heading', { name: 'Your ticket is ready' })).toBeVisible()
     await expect(guest.locator('.ticket-top .pill')).not.toHaveText(code)
     await expect(guest.locator('.ticket-card')).toContainText('External Guest')
+    await page.getByRole('link', { name: 'Open check-in desk' }).click()
+    await expect(page.getByText('● Desk open')).toBeVisible()
+    await expect(page.locator('video')).toHaveCount(0)
+    await page.evaluate(async (src) => {
+      const img = new Image()
+      img.src = src!
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 640
+      const ctx = canvas.getContext('2d')!
+      const stream = canvas.captureStream(15)
+      const track = stream.getVideoTracks()[0]!
+      const timer = setInterval(() => {
+        ctx.fillStyle = 'white'
+        ctx.fillRect(0, 0, 640, 640)
+        ctx.drawImage(img, 155, 155, 330, 330)
+        if (track.readyState === 'ended') clearInterval(timer)
+      }, 50)
+      navigator.mediaDevices.getUserMedia = async () => stream
+      Object.defineProperty(window, 'cameraStopped', {
+        get: () => track.readyState === 'ended',
+      })
+    }, image)
+    await page.getByRole('button', { name: /Start camera scan/ }).click()
+    const result = page.locator('#scan-result')
+    await expect(result).toContainText('Checked in')
+    await expect(result).toContainText('Alex Student')
+    await expect(page.locator('.mini-stat')).toContainText('50% attendance')
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'cameraStopped'))).toBe(true)
+    await page.getByLabel('Ticket code', { exact: true }).fill(code.split('#')[1]!)
+    await page.getByRole('button', { name: /Validate ticket/ }).click()
+    await expect(result).toContainText('Already checked in')
+    await expect(page.locator('.activity-item')).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()?.width,
+    )
   } finally {
     await guest.close()
   }
@@ -80,7 +117,17 @@ test('staff accept once and lose desk access when removed', async ({ page, brows
     await staff.getByLabel('Create password').fill(randomUUID())
     await staff.getByRole('button', { name: /Accept invitation/ }).click()
     await staff.getByRole('link', { name: /Designing for everyone/ }).click()
-    await expect(staff.getByText('✓ Assigned')).toBeVisible()
+    await expect(staff.getByText('● Desk open')).toBeVisible()
+    await staff.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('Denied', 'NotAllowedError')
+      }
+    })
+    await staff.getByRole('button', { name: /Start camera scan/ }).click()
+    await expect(staff.getByRole('alert')).toContainText('Camera unavailable')
+    await staff.getByLabel('Ticket code', { exact: true }).fill('bad')
+    await staff.getByRole('button', { name: /Validate ticket/ }).click()
+    await expect(staff.locator('#scan-result')).toContainText('Invalid ticket')
     await page.reload()
     await expect(page.getByText('active', { exact: true })).toBeVisible()
     page.once('dialog', (dialog) => dialog.accept())

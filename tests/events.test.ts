@@ -11,6 +11,7 @@ import { Session, User } from '../server/auth/models.js'
 import type { Config } from '../server/config.js'
 import { Event } from '../server/events/model.js'
 import { Registration } from '../server/registrations/model.js'
+import { CheckIn } from '../server/checkin/model.js'
 import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
@@ -69,6 +70,7 @@ beforeAll(async () => {
     Event.init(),
     Assignment.init(),
     Registration.init(),
+    CheckIn.init(),
   ])
   app = createApp(config, false, store, mail)
   owner = await account('owner')
@@ -203,6 +205,63 @@ describe('public registration', () => {
     expect(stored?.ticketCode).toBe(receipt.code)
     expect(JSON.stringify(stored)).not.toContain(receipt.statusKey)
     expect(JSON.stringify(stored)).not.toContain(png.toString('base64'))
+  })
+  it('admits only once across two staff and enforces desk scope, revocation and closure', async () => {
+    const event = await publish(2)
+    const path = '/api/check-in/' + event.id
+    const get = (cookie: string) => request(app).get(path).set('Cookie', cookie)
+    const check = (cookie: string, code?: string, source = 'manual') =>
+      request(app).post(path).set('Origin', origin).set('Cookie', cookie).send({ code, source })
+    const first = (await submit(event).expect(201)).body
+    const second = (await submit(event, { email: 'late@example.org' }).expect(201)).body
+    const wrong = (await submit(await publish(1)).expect(201)).body
+    await request(app).get(path).expect(401)
+    await check(other, first.code).expect(404)
+    await get(staff).expect(404)
+    await check(staff, first.code).expect(404)
+    const crew = await account('secondcrew')
+    await User.updateOne({ email: 'secondcrew@example.org' }, { role: 'staff' })
+    const users = await User.find({
+      email: { $in: ['crew@example.org', 'secondcrew@example.org'] },
+    })
+    await Assignment.insertMany(
+      users.map((user) => ({ eventId: event.id, email: user.email, userId: user._id })),
+    )
+    await check(staff, wrong.code).expect(200, { status: 'wrong-event' })
+    for (const code of [undefined, 'bad', 'CR-' + 'A'.repeat(24)])
+      await check(staff, code).expect(200, { status: 'invalid' })
+    expect((await get(owner).expect(200)).body).toMatchObject({
+      total: 0,
+      registered: 2,
+      percent: 0,
+      recent: [],
+    })
+    const race = await Promise.all([
+      check(staff, first.code, 'camera'),
+      check(crew, first.code.toLowerCase().replaceAll('-', '')),
+    ])
+    expect(race.map((r) => r.status).sort()).toEqual([200, 201])
+    expect(race.map((r) => r.body.status).sort()).toEqual(['accepted', 'used'])
+    expect(race[0]!.body.at).toEqual(race[1]!.body.at)
+    const rows = await CheckIn.find({ eventId: event.id })
+    expect(rows).toHaveLength(1)
+    expect(users.some((user) => user._id.equals(rows[0]!.operatorId))).toBe(true)
+    expect(rows[0]!.source).toBe(race[0]!.status === 201 ? 'camera' : 'manual')
+    const summary = await get(staff).expect(200)
+    expect(summary.body).toMatchObject({
+      total: 1,
+      percent: 50,
+      recent: [{ name: data.name, ending: first.code.slice(-4) }],
+    })
+    expect(summary.text).not.toContain(first.code)
+    expect(summary.text).not.toContain(data.email)
+    await Assignment.deleteMany({ eventId: event.id })
+    await get(staff).expect(404)
+    await check(staff, second.code).expect(404)
+    await check(owner, second.code).expect(201)
+    await Event.updateOne({ _id: event.id }, { status: 'closed' })
+    await check(owner, first.code).expect(404)
+    await get(owner).expect(404)
   })
   it('serializes the final seat and prevents capacity reductions below attendance', async () => {
     const event = await publish(2)

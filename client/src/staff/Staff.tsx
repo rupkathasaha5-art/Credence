@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { EventData, eventDate, type Notify } from '../events/EventData.js'
 import {
@@ -247,7 +247,6 @@ export function Invitation({ onSuccess }: { onSuccess: (user: PublicUser) => voi
 }
 
 export function StaffDesks() {
-  const { id } = useParams()
   const [version, refresh] = useState(0)
   useEffect(() => {
     const reload = () => refresh((value) => value + 1)
@@ -261,63 +260,41 @@ export function StaffDesks() {
   return (
     <article className="card">
       <div className="section-head">
-        <h3>{id ? 'Check-in desk' : 'Assigned events'}</h3>
-        {id ? (
-          <Link className="btn ghost small" to="/check-in">
-            All assignments
-          </Link>
-        ) : (
-          <button className="btn ghost small" onClick={() => refresh((value) => value + 1)}>
-            Refresh
-          </button>
-        )}
+        <h3>Assigned events</h3>
+        <button className="btn ghost small" onClick={() => refresh((value) => value + 1)}>
+          Refresh
+        </button>
       </div>
-      {id ? (
-        <EventData<{ desk: Desk }> key={version} path={'/assignments/' + id}>
-          {({ desk }) => (
-            <>
-              <h2>{desk.name}</h2>
-              <p className="sub">
-                {desk.venue} · {eventDate(desk, { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
-              <hr className="divider" />
-              <span className="status">✓ Assigned</span>
-              <p className="fine">Ticket scanning is not available yet.</p>
-            </>
-          )}
-        </EventData>
-      ) : (
-        <EventData<{ desks: Desk[] }> key={version} path="/assignments">
-          {({ desks }) =>
-            desks.length ? (
-              <div className="event-list">
-                {desks.map((desk) => (
-                  <Link className="event-row" key={desk.id} to={'/check-in/' + desk.id}>
-                    <div className="date-tile">
-                      {eventDate(desk, { month: 'short' })}
-                      <b>{eventDate(desk, { day: 'numeric' })}</b>
-                    </div>
-                    <div>
-                      <strong>{desk.name}</strong>
-                      <small>
-                        {desk.venue} ·{' '}
-                        {eventDate(desk, {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          timeZoneName: 'short',
-                        })}
-                      </small>
-                    </div>
-                    <span className="status">Open desk →</span>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="sub">No published events assigned yet.</p>
-            )
-          }
-        </EventData>
-      )}
+      <EventData<{ desks: Desk[] }> key={version} path="/assignments">
+        {({ desks }) =>
+          desks.length ? (
+            <div className="event-list">
+              {desks.map((desk) => (
+                <Link className="event-row" key={desk.id} to={'/check-in/' + desk.id}>
+                  <div className="date-tile">
+                    {eventDate(desk, { month: 'short' })}
+                    <b>{eventDate(desk, { day: 'numeric' })}</b>
+                  </div>
+                  <div>
+                    <strong>{desk.name}</strong>
+                    <small>
+                      {desk.venue} ·{' '}
+                      {eventDate(desk, {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        timeZoneName: 'short',
+                      })}
+                    </small>
+                  </div>
+                  <span className="status">Open desk →</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="sub">No published events assigned yet.</p>
+          )
+        }
+      </EventData>
     </article>
   )
 }

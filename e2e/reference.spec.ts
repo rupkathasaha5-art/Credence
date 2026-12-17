@@ -28,6 +28,55 @@ async function appearance(target: Locator) {
 }
 
 if (existsSync(source)) {
+  test('check-in desk matches the local design reference', async ({ page, context }) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    await reference
+      .locator('[data-screen=checkin]')
+      .first()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await page.route('**/api/auth/me', (r) =>
+      r.fulfill({
+        json: {
+          user: { role: 'staff', id: 'crew', name: 'Desk Member', email: 'crew@example.org' },
+        },
+      }),
+    )
+    await page.route('**/api/check-in/sample', (r) =>
+      r.fulfill({
+        json: {
+          desk: { id: 'sample', name: 'Spring Tech Summit 2026', timeZone: 'Asia/Kolkata' },
+          total: 284,
+          registered: 386,
+          percent: 73.6,
+          recent: [
+            { name: 'Maya Iyer', id: 'arrival', at: '2026-04-28T05:12:00Z', ending: '2842' },
+          ],
+        },
+      }),
+    )
+    await page.goto('/check-in/sample')
+    await expect(page.locator('.scanner')).toBeVisible()
+    for (const tab of [reference, page])
+      await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+    for (const selector of [
+      '.headrow h1',
+      '.layout-two',
+      '.scanner',
+      '.scan-box',
+      '.scanner-label',
+      '.center .btn',
+      '#ticketCode',
+      '.btn.wide',
+      '.layout-even',
+      '.mini-stat',
+    ]) {
+      const target = '.screen.active ' + selector
+      expect
+        .soft(await appearance(page.locator(target).first()), target)
+        .toEqual(await appearance(reference.locator(target).first()))
+    }
+  })
   test('ticket matches the local reference after retrying email', async ({ page, context }) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)

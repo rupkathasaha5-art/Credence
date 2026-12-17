@@ -233,6 +233,9 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
             !closed && (
               <>
                 <hr className="divider" />
+                <Link className="btn secondary small" to={'/check-in/' + event.id}>
+                  Open check-in desk
+                </Link>
                 {confirming ? (
                   <>
                     <p className="sub">

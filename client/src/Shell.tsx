@@ -109,6 +109,11 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
   function go(path: string) {
     if (open) closeMenu()
     if (path === '/login' && user) return signOut()
+    if (path === '/check-in' && user?.role === 'organizer') {
+      navigate('/manage')
+      notify('Select a published event to open its check-in desk.')
+      return
+    }
     if (!user && path === '/events/new') navigate('/register', { state: { createEvent: true } })
     else if (!user && ['/dashboard', '/manage', '/check-in'].includes(path)) {
       navigate('/login')

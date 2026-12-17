@@ -1,4 +1,5 @@
 import { TicketPage } from './events/TicketPage.js'
+import { CheckInDesk } from './staff/CheckInDesk.js'
 import type { Ticket } from '../../shared/registration.js'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -194,7 +195,11 @@ export function App() {
           element={organizer ? <EventBuilder notify={notify} /> : redirect}
         />
         <Route path="/invite" element={<Invitation onSuccess={signedIn} />} />
-        <Route path="/check-in/:id?" element={user?.role === 'staff' ? content : redirect} />
+        <Route path="/check-in" element={user?.role === 'staff' ? content : redirect} />
+        <Route
+          path="/check-in/:id"
+          element={user ? <CheckInDesk organizer={organizer} /> : redirect}
+        />
         <Route path="*" element={redirect} />
       </Routes>
     </Shell>

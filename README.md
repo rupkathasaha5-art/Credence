@@ -1,5 +1,21 @@
 # Credence
 
+## Organizer reports
+
+Open **Overview** at `/dashboard` to see registration totals, attendance, certificates issued, active events, recent activity and the next upcoming events. **View reports** opens the complete event list. Select an event to see its status, registration breakdown, attendance and staff count. **Attendees** supports name or email search and check-in filters. It displays masked ticket suffixes, local check-in times and certificate status. Only confirmed attendees with a recorded arrival at a closed event are eligible. Continue managing the queue under **Overview**.
+
+The following endpoints require an organizer session. The server scopes every report to the current owner.
+
+| Request | Result |
+| --- | --- |
+| GET /api/dashboard | All owned events, totals, weekly activity and up to ten recent registrations and arrivals. |
+| GET /api/events/:id/report | One owned event with the same metrics and event-day activity grouped by local hour. |
+| GET /api/events/:id/registrations | Confirmed attendees in registration order. Optional `q` is a literal name or email search, `attendance` accepts `in` or `out`, and `page` starts at 1 with 20 rows per page. |
+
+The shared MongoDB pipeline in `server/reports/metrics.ts` matches owned events before joining grouped records. Registration totals count confirmed seats, including promotions at the time of confirmation. Waitlisted people are excluded. Attendance is the number of arrivals divided by confirmed registrations, rounded to one decimal percent with a zero guard. The dashboard uses combined counts across events. Weekly charts start on Monday in each event’s time zone. Event charts show hours with activity on the scheduled date, while the summary cards cover the event’s entire history.
+
+The **Feedback & recap** tab uses those same figures. Reporting reads existing certificate records with an issue date and feedback response counts. Certificate generation, feedback collection and AI summaries remain scheduled for later milestones.
+
 Credence is a college event registration, check-in and certificate verification platform in development. See [PLAN.md](PLAN.md) for milestone status, planned data models, API boundaries and release scenarios. [SPEC.md](SPEC.md) contains the product requirements.
 
 ## Finding events

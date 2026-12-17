@@ -28,6 +28,81 @@ async function appearance(target: Locator) {
 }
 
 if (existsSync(source)) {
+  test('dashboard and management match the local design reference', async ({ page, context }) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    const event = {
+      id: 'sample',
+      name: 'Spring Tech Summit 2026',
+      type: 'Conference',
+      status: 'published',
+      startAt: '2026-04-28T09:30:00Z',
+      timeZone: 'UTC',
+      venue: 'IIT (ISM) Dhanbad',
+      audience: ['student'],
+      capacity: 500,
+      registered: 386,
+      student: 300,
+      external: 86,
+      checkedIn: 284,
+      issued: 0,
+      eligible: 0,
+      feedback: 0,
+      staff: 2,
+      attendance: 73.6,
+      remaining: 114,
+      filled: 77.2,
+      upcoming: true,
+    }
+    const report = {
+      events: [
+        event,
+        { ...event, id: 'b', name: 'Designing for everyone' },
+        { ...event, id: 'c', name: 'AI & Society: Open Forum', status: 'draft' },
+      ],
+      totals: { ...event, active: 2, upcoming: 3 },
+      activity: [],
+      series: [{ bucket: 1, registered: 4, checkedIn: 2 }],
+    }
+    await page.route('**/api/auth/me', (r) =>
+      r.fulfill({ json: { user: { name: 'Rupkatha', role: 'organizer' } } }),
+    )
+    await page.route('**/api/dashboard', (r) => r.fulfill({ json: report }))
+    await page.route('**/api/events/sample', (r) => r.fulfill({ json: { event } }))
+    await page.route('**/api/events/sample/report', (r) => r.fulfill({ json: report }))
+    await page.route('**/api/events/sample/waitlist', (r) => r.fulfill({ json: { entries: [] } }))
+    await page.route('**/api/events/sample/staff', (r) => r.fulfill({ json: { staff: [] } }))
+    async function compare(selectors: string[]) {
+      await expect(page.locator('.chart')).toBeVisible()
+      for (const tab of [page, reference])
+        await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+      for (const selector of selectors) {
+        const target = '.screen.active ' + selector
+        expect
+          .soft(await appearance(page.locator(target).first()), target)
+          .toEqual(await appearance(reference.locator(target).first()))
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+        page.viewportSize()?.width,
+      )
+    }
+    await page.goto('/dashboard')
+    await compare([
+      '.stats',
+      '.stat',
+      '.stat .label',
+      '.stat .value',
+      '.event-row',
+      '.chart',
+      '.event-art',
+    ])
+    await reference
+      .locator('[data-screen=event-admin]')
+      .first()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await page.goto('/manage/sample')
+    await compare(['.tabs', '.tabs button', '.stats', '.stat', '.chart'])
+  })
   test('check-in desk matches the local design reference', async ({ page, context }) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)

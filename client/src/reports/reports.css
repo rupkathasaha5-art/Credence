@@ -1,0 +1,251 @@
+.reports a:not(.btn) {
+  color: inherit;
+  text-decoration: none;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 19px;
+}
+.stat {
+  min-height: 130px;
+  overflow: hidden;
+}
+.stat:after {
+  content: '';
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  right: -23px;
+  top: -24px;
+  background: var(--wash, #ffe5dc);
+  opacity: 0.75;
+}
+.stat .label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.stat .value {
+  font-size: 27px;
+  font-weight: 850;
+  letter-spacing: -1px;
+  margin: 13px 0 5px;
+}
+.trend {
+  font-size: 10px;
+  color: var(--green);
+  font-weight: 750;
+}
+.stat-icon {
+  position: absolute;
+  right: 17px;
+  top: 18px;
+  font-size: 17px;
+}
+.progress {
+  height: 7px;
+  background: #f0eaf3;
+  border-radius: 9px;
+  overflow: hidden;
+  margin: 12px 0 7px;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--coral), #ffad85);
+  border-radius: 9px;
+}
+.mini-meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+}
+.chart {
+  height: 160px;
+  padding: 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 38px,
+    #f5f0f6 39px,
+    #f5f0f6 40px
+  );
+}
+.daylabels {
+  display: flex;
+  justify-content: space-around;
+  color: var(--muted);
+  font-size: 9px;
+  padding-top: 8px;
+}
+.activity {
+  display: grid;
+  gap: 16px;
+}
+.activity-icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 10px;
+  background: var(--pink);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #f5f0f6;
+  border-radius: 13px;
+  width: max-content;
+  margin-bottom: 18px;
+}
+.tabs button {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 9px 13px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+.tabs button.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 2px 6px #ded4e0;
+}
+.table-wrap {
+  overflow: auto;
+}
+.roster table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 480px;
+}
+.roster th {
+  text-align: left;
+  color: #958e9d;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.roster td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #f4eff5;
+  font-size: 11px;
+}
+.roster td small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.dashboard-stats .stat:nth-child(1) {
+  --wash: #ffe2d8;
+}
+.dashboard-stats .stat:nth-child(2) {
+  --wash: #e9dcff;
+}
+.dashboard-stats .stat:nth-child(3) {
+  --wash: #ffe7ef;
+}
+.dashboard-stats .stat:nth-child(4) {
+  --wash: #e0f2e5;
+}
+.stats .stat:nth-child(3) .trend,
+.dashboard-stats .stat:nth-child(4) .trend {
+  color: #8061b0;
+}
+.reports .activity-item + .activity-item {
+  margin-top: 0;
+}
+.reports .activity-icon {
+  flex-shrink: 0;
+}
+.activity-item:nth-child(2) .activity-icon {
+  background: #f1eaff;
+}
+.activity-item:nth-child(3) .activity-icon {
+  background: #e6f5e9;
+}
+.reports .card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reports .event-row:nth-child(2) .date-tile {
+  background: #fff1e9;
+  color: #bb6948;
+}
+.reports .event-row:nth-child(3) .date-tile {
+  background: #f2eaff;
+}
+.chart-key {
+  display: flex;
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 9px;
+  color: var(--muted);
+}
+.chart .fine {
+  text-align: center;
+  padding-top: 48px;
+}
+.daylabels span {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.roster-filters,
+.roster .section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.roster-filters input,
+.roster-filters select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 11px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+.roster td {
+  max-width: 260px;
+}
+.roster td span {
+  white-space: nowrap;
+}
+.tabs {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.reports .layout-two + .layout-two {
+  margin-top: 17px;
+}
+@media (max-width: 1050px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .stats {
+    gap: 9px;
+  }
+  .stat.card {
+    min-height: 116px;
+    padding: 17px;
+  }
+  .stat .value {
+    font-size: 23px;
+  }
+  .headrow .right {
+    flex-wrap: wrap;
+  }
+}

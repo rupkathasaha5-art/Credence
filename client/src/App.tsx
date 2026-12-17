@@ -10,7 +10,8 @@ import { AccountForm } from './AccountForm.js'
 import { EventBuilder } from './events/EventBuilder.js'
 import { Home, Discover } from './events/Discover.js'
 import { StaffDesks, Invitation } from './staff/Staff.js'
-import { EventList, ManageEvent, PublicEvent } from './events/EventPages.js'
+import { EventList } from './reports/Reports.js'
+import { ManageEvent, PublicEvent } from './events/EventPages.js'
 
 function workspace(user: PublicUser | null) {
   if (!user) return '/login'
@@ -38,7 +39,13 @@ function Workspace({
           <h1>
             {organizer ? (
               <>
-                Welcome, {user.name.split(' ')[0]} <span className="accent">✦</span>
+                Good{' '}
+                {new Date().getHours() < 12
+                  ? 'morning'
+                  : new Date().getHours() < 18
+                    ? 'afternoon'
+                    : 'evening'}
+                , {user.name.split(' ')[0]} <span className="accent">✦</span>
               </>
             ) : (
               'Welcome them in.'
@@ -51,9 +58,15 @@ function Workspace({
           </p>
         </div>
         <div className="right">
-          <button className="btn secondary" onClick={signOut} disabled={busy}>
-            {busy ? 'Signing out…' : 'Sign out'}
-          </button>
+          {organizer ? (
+            <Link className="btn secondary" to="/manage">
+              View reports
+            </Link>
+          ) : (
+            <button className="btn secondary" onClick={signOut} disabled={busy}>
+              {busy ? 'Signing out…' : 'Sign out'}
+            </button>
+          )}
           {organizer && (
             <Link className="btn" to="/events/new">
               ＋ Create event
@@ -61,7 +74,18 @@ function Workspace({
           )}
         </div>
       </div>
-      {organizer ? <EventList compact /> : <StaffDesks />}
+      {organizer ? (
+        <>
+          <EventList compact />
+          <div className="center" style={{ marginTop: 17 }}>
+            <button className="btn ghost small" onClick={signOut} disabled={busy}>
+              {busy ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <StaffDesks />
+      )}
     </>
   )
 }

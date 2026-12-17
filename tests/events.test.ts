@@ -206,6 +206,116 @@ describe('public registration', () => {
     expect(JSON.stringify(stored)).not.toContain(receipt.statusKey)
     expect(JSON.stringify(stored)).not.toContain(png.toString('base64'))
   })
+  it('shares scoped report figures, excludes waitlists and no-shows and gates eligibility on closure', async () => {
+    const get = (path: string, cookie = owner) =>
+      request(app)
+        .get('/api' + path)
+        .set('Cookie', cookie)
+    await get('/dashboard', staff).expect(403)
+    await request(app).get('/api/dashboard').expect(401)
+    expect((await get('/dashboard', other).expect(200)).body).toMatchObject({
+      events: [],
+      totals: { registered: 0, attendance: 0 },
+    })
+    const event = await publish(2, true)
+    const path = '/events/' + event.id
+    const report = async () => (await get(path + '/report').expect(200)).body
+    expect((await report()).totals).toMatchObject({ attendance: 0, registered: 0, checkedIn: 0 })
+    for (const route of ['/report', '/registrations']) {
+      await get(path + route, other).expect(404)
+      await get(path + route, staff).expect(403)
+    }
+    const ticket = (await submit(event).expect(201)).body
+    await submit(event, {
+      name: 'Visiting Guest',
+      email: 'visitor@example.org',
+      type: 'external',
+    }).expect(201)
+    await submit(event, { email: 'waiting@example.org', joinWaitlist: true }).expect(201)
+    const scan = () =>
+      request(app)
+        .post('/api/check-in/' + event.id)
+        .set('Origin', origin)
+        .set('Cookie', owner)
+        .send({ source: 'manual', code: ticket.code })
+    await scan().expect(201)
+    await scan().expect(200)
+    const list = async (query = '') => (await get(path + '/registrations' + query).expect(200)).body
+    expect((await list()).rows[0].eligible).toBe(false)
+    expect((await report()).totals).toMatchObject({
+      registered: 2,
+      checkedIn: 1,
+      student: 1,
+      external: 1,
+      attendance: 50,
+      eligible: 0,
+    })
+    await post('/' + event.id + '/close')
+      .send({ revision: event.revision })
+      .expect(200)
+    const row = await Registration.findOne({ eventId: event.id, email: data.email }).orFail()
+    await mongoose.connection
+      .collection('certificates')
+      .insertOne({ eventId: row.eventId, registrationId: row._id, issuedAt: new Date() })
+    const summary = await report()
+    expect(summary.totals).toMatchObject({ eligible: 1, issued: 1, attendance: 50 })
+    const home = (await get('/dashboard').expect(200)).body
+    expect(home.events).toContainEqual(summary.events[0])
+    expect(home.activity.some((item: { kind: string }) => item.kind === 'arrival')).toBe(true)
+    expect(home.series.some((item: { checkedIn: number }) => item.checkedIn === 1)).toBe(true)
+    expect(JSON.stringify(home)).not.toContain(ticket.code)
+    const people = await list()
+    expect(people).toMatchObject({
+      total: 2,
+      rows: [
+        { eligible: true, issued: true, at: expect.any(String) },
+        { eligible: false, issued: false, at: null },
+      ],
+    })
+    expect(JSON.stringify(people)).not.toContain(ticket.code)
+    expect((await list('?attendance=out&q=VISITOR')).total).toBe(1)
+    expect((await list('?q=.*')).total).toBe(0)
+    await get(path + '/registrations?page=0').expect(400)
+  })
+  it('pages confirmed attendees and groups event-day arrivals by local hour', async () => {
+    const event = await publish(null)
+    const eventId = new mongoose.Types.ObjectId(event.id)
+    const records = await Registration.insertMany(
+      Array.from({ length: 21 }, (_, i) => ({
+        eventId,
+        name: 'Guest ' + i,
+        email: 'guest' + i + '@example.org',
+        type: 'external',
+        status: 'confirmed',
+        sequence: i + 1,
+        confirmedAt: new Date('2030-05-04T23:30:00Z'),
+      })),
+    )
+    await CheckIn.create({
+      eventId,
+      registrationId: records[0]!._id,
+      operatorId: new mongoose.Types.ObjectId(),
+      source: 'camera',
+      at: new Date(fields.startAt),
+    })
+    const get = async (route: string) =>
+      (
+        await request(app)
+          .get('/api/events/' + event.id + route)
+          .set('Cookie', owner)
+          .expect(200)
+      ).body
+    expect((await get('/report')).series).toEqual([
+      { bucket: 5, registered: 21, checkedIn: 0 },
+      { bucket: 9, registered: 0, checkedIn: 1 },
+    ])
+    expect(await get('/registrations')).toMatchObject({ total: 21, hasNext: true })
+    expect(await get('/registrations?page=2')).toMatchObject({
+      total: 21,
+      hasNext: false,
+      rows: [{ name: 'Guest 20' }],
+    })
+  })
   it('admits only once across two staff and enforces desk scope, revocation and closure', async () => {
     const event = await publish(2)
     const path = '/api/check-in/' + event.id

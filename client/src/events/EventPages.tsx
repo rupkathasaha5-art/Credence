@@ -13,84 +13,13 @@ import {
   type Notify,
 } from './EventData.js'
 
-function Status({ status }: Pick<EventDetails, 'status'>) {
-  const label = { draft: '◷ Draft', published: '● Published', closed: '● Closed' }
-  return (
-    <span className={'status ' + (status === 'draft' ? 'orange' : status)}>{label[status]}</span>
-  )
-}
+import { ReportTabs } from '../reports/Reports.js'
 
 export function schedule(event: EventDetails) {
   return (
     eventDate(event, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) +
     ' · ' +
     eventDate(event, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
-  )
-}
-
-export function EventList({ compact = false }: { compact?: boolean }) {
-  return (
-    <>
-      {!compact && (
-        <div className="headrow">
-          <div>
-            <span className="eyebrow">✦ EVENT CONTROL</span>
-            <h1>Event management</h1>
-            <p className="sub">Choose an event to edit, publish, share or close.</p>
-          </div>
-          <Link className="btn" to="/events/new">
-            ＋ Create event
-          </Link>
-        </div>
-      )}
-      <article className="card">
-        <div className="section-head">
-          <div>
-            <h3>{compact ? 'Upcoming events' : 'All events'}</h3>
-            {compact && <span>Your next moments, all in one place.</span>}
-          </div>
-          {compact && (
-            <Link className="btn ghost small" to="/manage">
-              All events →
-            </Link>
-          )}
-        </div>
-        <EventData<{ events: ManagedEvent[] }> path="/events">
-          {({ events }) => {
-            const visible = compact
-              ? events
-                  .filter(
-                    (event) => event.status !== 'closed' && Date.parse(event.startAt) >= Date.now(),
-                  )
-                  .slice(0, 3)
-              : events
-            return visible.length ? (
-              <div className="event-list">
-                {visible.map((event) => (
-                  <Link className="event-row" key={event.id} to={'/manage/' + event.id}>
-                    <div className="date-tile">
-                      {eventDate(event, { month: 'short' }).toUpperCase()}
-                      <b>{eventDate(event, { day: '2-digit' })}</b>
-                    </div>
-                    <div>
-                      <strong>{event.name}</strong>
-                      <small>
-                        {event.type} · {schedule(event)}
-                      </small>
-                    </div>
-                    <Status status={event.status} />
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="sub">
-                {compact && events.length ? 'No upcoming events.' : 'No events yet.'}
-              </p>
-            )
-          }}
-        </EventData>
-      </article>
-    </>
   )
 }
 
@@ -106,6 +35,7 @@ export function ManageEvent({ notify }: { notify: Notify }) {
 function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }) {
   const navigate = useNavigate()
   const [event, setEvent] = useState(initial)
+  const [reportVersion, refreshReport] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -156,123 +86,132 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
               View public page ↗
             </Link>
           )}
-          {!closed && (
-            <button
-              className="btn small"
-              disabled={pending}
-              onClick={() => navigate('/manage/' + event.id + '/edit')}
-            >
-              Edit event
-            </button>
+          {!draft && !closed && (
+            <Link className="btn small" to={'/check-in/' + event.id}>
+              Open check-in desk
+            </Link>
           )}
         </div>
       </div>
-      <div className="layout-two">
-        <article className="card">
-          <div className="section-head">
-            <div>
-              <h3>Event details</h3>
-              <span>{event.type}</span>
-            </div>
-            <Link to="/manage" className="btn ghost small">
-              All events →
-            </Link>
-          </div>
-          {event.coverUrl && <img className="event-art" alt="Event cover" src={event.coverUrl} />}
-          <p className="sub event-summary">{event.description}</p>
-          <hr className="divider" />
-          <div className="layout-even">
-            <div>
-              <h3>Who can register?</h3>
-              <p className="sub">{event.audience.map((key) => audienceNames[key]).join(' · ')}</p>
-            </div>
-            <div>
-              <h3>Capacity</h3>
-              <p className="sub">{event.capacity ?? 'Unlimited'}</p>
-            </div>
-          </div>
-        </article>
-        <article className="card">
-          <div className="section-head">
-            <div>
-              <h3>Event status</h3>
-              <span>
-                {draft
-                  ? 'Only you can see this draft.'
-                  : closed
-                    ? 'Registration is closed.'
-                    : 'Your event page is live.'}
-              </span>
-            </div>
-            <Status status={event.status} />
-          </div>
-          {!draft && (
-            <>
-              <a className="event-link" href={path}>
-                {url}
-              </a>
-              <button className="btn secondary small" onClick={share}>
-                Copy link
+      <ReportTabs
+        key={event.revision}
+        version={reportVersion}
+        id={event.id}
+        actions={
+          <div style={{ marginTop: 18 }}>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            {conflict ? (
+              <button className="btn small" onClick={() => location.reload()}>
+                Reload event
               </button>
-            </>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          {conflict ? (
-            <button className="btn small" onClick={() => location.reload()}>
-              Reload event
-            </button>
-          ) : draft ? (
-            <button className="btn" disabled={pending} onClick={() => transition('publish')}>
-              {pending ? 'Publishing…' : 'Publish event ↗'}
-            </button>
-          ) : (
-            !closed && (
+            ) : draft ? (
+              <button className="btn" disabled={pending} onClick={() => transition('publish')}>
+                {pending ? 'Publishing…' : 'Publish event ↗'}
+              </button>
+            ) : (
+              !closed && (
+                <>
+                  {confirming ? (
+                    <>
+                      <p className="sub">
+                        Closing ends registration and locks editing. This cannot be undone.
+                      </p>
+                      <div className="form-actions">
+                        <button
+                          className="btn secondary small"
+                          disabled={pending}
+                          onClick={() => setConfirming(false)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="btn small"
+                          disabled={pending}
+                          onClick={() => transition('close')}
+                        >
+                          {pending ? 'Closing…' : 'Confirm closure'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      className="btn secondary small danger"
+                      onClick={() => setConfirming(true)}
+                    >
+                      Close event
+                    </button>
+                  )}
+                </>
+              )
+            )}
+          </div>
+        }
+      >
+        <div className="layout-two">
+          <article className="card">
+            <div className="section-head">
+              <div>
+                <h3>Event details</h3>
+                <span>{event.type}</span>
+              </div>
+              <Link to="/manage" className="btn ghost small">
+                All events →
+              </Link>
+            </div>
+            {event.coverUrl && <img className="event-art" alt="Event cover" src={event.coverUrl} />}
+            <p className="sub event-summary">{event.description}</p>
+            <hr className="divider" />
+            <div className="layout-even">
+              <div>
+                <h3>Who can register?</h3>
+                <p className="sub">{event.audience.map((key) => audienceNames[key]).join(' · ')}</p>
+              </div>
+              <div>
+                <h3>Capacity</h3>
+                <p className="sub">{event.capacity ?? 'Unlimited'}</p>
+              </div>
+            </div>
+          </article>
+          <article className="card">
+            <div className="section-head">
+              <h3>Event settings</h3>
+              {!closed && (
+                <button
+                  className="btn small"
+                  disabled={pending}
+                  onClick={() => navigate('/manage/' + event.id + '/edit')}
+                >
+                  Edit event
+                </button>
+              )}
+            </div>
+            {draft && <p className="sub">Only you can see this draft.</p>}
+            {!draft && (
               <>
-                <hr className="divider" />
-                <Link className="btn secondary small" to={'/check-in/' + event.id}>
-                  Open check-in desk
-                </Link>
-                {confirming ? (
-                  <>
-                    <p className="sub">
-                      Closing ends registration and locks editing. This cannot be undone.
-                    </p>
-                    <div className="form-actions">
-                      <button
-                        className="btn secondary small"
-                        disabled={pending}
-                        onClick={() => setConfirming(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        className="btn small"
-                        disabled={pending}
-                        onClick={() => transition('close')}
-                      >
-                        {pending ? 'Closing…' : 'Confirm closure'}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    className="btn secondary small danger"
-                    onClick={() => setConfirming(true)}
-                  >
-                    Close event
-                  </button>
-                )}
+                <a className="event-link" href={path}>
+                  {url}
+                </a>
+                <button className="btn secondary small" onClick={share}>
+                  Copy link
+                </button>
               </>
-            )
-          )}
-        </article>
-      </div>
-      {!draft && <Waitlist event={event} notify={notify} />}
-      <StaffPanel id={event.id} closed={closed} notify={notify} />
+            )}
+          </article>
+        </div>
+        {!draft && (
+          <Waitlist event={event} notify={notify} onPromote={() => refreshReport((n) => n + 1)} />
+        )}
+        <StaffPanel
+          id={event.id}
+          closed={closed}
+          notify={notify}
+          onRemove={() => refreshReport((n) => n + 1)}
+        />
+      </ReportTabs>
     </div>
   )
 }

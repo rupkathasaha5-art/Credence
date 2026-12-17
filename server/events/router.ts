@@ -19,6 +19,7 @@ import { registrations, waitlist, availability } from '../registrations/router.j
 import type { Config } from '../config.js'
 import type { CoverStore } from '../storage/cloudinary.js'
 import { Event, type EventRecord } from './model.js'
+import { eventReport, roster } from '../reports/router.js'
 
 declare module 'express-serve-static-core' {
   interface Locals {
@@ -123,6 +124,8 @@ export function eventRouter(config: Config, store?: CoverStore, mailer?: Mailer)
     next()
   })
   router.use('/:id/staff', manageStaff())
+  router.get('/:id/report', eventReport)
+  router.get('/:id/registrations', roster)
   router.use('/:id/waitlist', waitlist(mailer))
   router.get('/', async (_req, res) => {
     const events = await Event.find({ ownerId: res.locals.user.id }).sort({ startAt: 1 })

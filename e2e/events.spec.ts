@@ -98,6 +98,35 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
       page.viewportSize()?.width,
     )
+    await page.goto('/dashboard')
+    await expect(page.locator('.stat').nth(0).locator('.value')).toHaveText('2')
+    await expect(page.locator('.stat').nth(1)).toContainText('50% attendance')
+    await expect(page.locator('.chart svg').first()).toBeVisible()
+    await page.getByRole('link', { name: 'View reports' }).click()
+    await page.getByRole('link', { name: /Designing for everyone/ }).click()
+    await expect(page.locator('.stat').nth(1)).toContainText('50% attendance')
+    await page.getByRole('button', { name: 'Attendees' }).click()
+    await expect(page.getByRole('row')).toHaveCount(3)
+    await expect(page.getByRole('row', { name: /Alex Student/ })).toContainText('Awaiting closure')
+    await page.getByLabel('Attendance filter').selectOption('out')
+    await expect(page.getByRole('row')).toHaveCount(2)
+    await expect(page.getByRole('row', { name: /External Guest/ })).toContainText('Not eligible')
+    await page.getByLabel('Search attendees').fill('alex')
+    await expect(page.getByText('No matching attendees.')).toBeVisible()
+    await page.getByLabel('Attendance filter').selectOption('')
+    await expect(page.getByRole('row', { name: /Alex Student/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()?.width,
+    )
+    await page.getByRole('button', { name: 'Feedback & recap' }).click()
+    await expect(page.getByText('2 registered · 1 checked in · 50% attendance')).toBeVisible()
+    await page.locator('.tabs').getByText('Overview').click()
+    await page.getByRole('button', { name: 'Close event' }).click()
+    await page.getByRole('button', { name: 'Confirm closure' }).click()
+    await expect(page.getByText('● Closed')).toBeVisible()
+    await page.getByRole('button', { name: 'Attendees' }).click()
+    await expect(page.getByRole('row', { name: /Alex Student/ })).toContainText('Eligible')
+    await expect(page.getByRole('row', { name: /External Guest/ })).toContainText('Not eligible')
   } finally {
     await guest.close()
   }

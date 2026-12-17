@@ -14,10 +14,12 @@ import { Brand } from '../Shell.js'
 
 export function StaffPanel({
   id,
+  onRemove,
   closed,
   notify,
 }: {
   id: string
+  onRemove: () => void
   closed: boolean
   notify: Notify
 }) {
@@ -32,7 +34,9 @@ export function StaffPanel({
         <span className="pill">EVENT STAFF</span>
       </div>
       <EventData<{ staff: StaffEntry[] }> path={path}>
-        {({ staff }) => <Roster initial={staff} path={path} closed={closed} notify={notify} />}
+        {({ staff }) => (
+          <Roster initial={staff} path={path} closed={closed} notify={notify} onRemove={onRemove} />
+        )}
       </EventData>
     </article>
   )
@@ -40,11 +44,13 @@ export function StaffPanel({
 
 function Roster({
   initial,
+  onRemove,
   path,
   closed,
   notify,
 }: {
   initial: StaffEntry[]
+  onRemove: () => void
   path: string
   closed: boolean
   notify: Notify
@@ -79,6 +85,7 @@ function Roster({
     try {
       await api(path + '/' + row.id, {}, undefined, { method: 'DELETE' })
       setRows((list) => list.filter((item) => item.id !== row.id))
+      onRemove()
       if (row.id === link?.id) setLink(undefined)
       notify('Access removed.')
     } catch (error) {

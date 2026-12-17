@@ -165,7 +165,15 @@ export function RegistrationForm({
   )
 }
 
-export function Waitlist({ event, notify }: { event: ManagedEvent; notify: Notify }) {
+export function Waitlist({
+  event,
+  notify,
+  onPromote,
+}: {
+  event: ManagedEvent
+  notify: Notify
+  onPromote: () => void
+}) {
   const [version, reload] = useState(0)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -175,6 +183,7 @@ export function Waitlist({ event, notify }: { event: ManagedEvent; notify: Notif
     setError('')
     try {
       const { delivery } = await api<{ delivery: string }>(path + '/' + id + '/promote', {})
+      onPromote()
       notify(
         delivery === 'sent'
           ? 'Seat confirmed. Ticket emailed.'

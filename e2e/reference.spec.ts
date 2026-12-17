@@ -12,8 +12,9 @@ async function appearance(target: Locator) {
     const style = getComputedStyle(element)
     const { x, y, width, height } = element.getBoundingClientRect()
     return {
-      x,
-      y,
+      // Mobile browsers scroll to a focused field. Compare positions in the document.
+      x: x + window.scrollX,
+      y: y + window.scrollY,
       width,
       height,
       font: style.font,
@@ -27,6 +28,74 @@ async function appearance(target: Locator) {
 }
 
 if (existsSync(source)) {
+  test('event builder matches the local design reference', async ({ page, context }, info) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    await reference
+      .locator('[data-screen=event-form]')
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await page.route('**/api/auth/me', (route) =>
+      route.fulfill({
+        json: {
+          user: { name: 'Test Owner', role: 'organizer', email: 'owner@example.org', id: 'owner' },
+        },
+      }),
+    )
+    await page.goto('/events/new')
+    await expect(page.locator('.event-preview')).toBeVisible()
+    for (const tab of [reference, page]) {
+      await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+    }
+    const inputs = '.screen.active .form-grid input, .screen.active .form-grid textarea'
+    const examples = await reference.locator(inputs).all()
+    for (const [index, input] of examples.entries()) {
+      await page
+        .locator(inputs)
+        .nth(index)
+        .fill(await input.inputValue())
+    }
+    await page.locator('textarea').blur()
+    for (const tab of [reference, page]) {
+      await tab.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        document.querySelector('.main')?.scrollTo({ top: 0, behavior: 'instant' })
+      })
+    }
+    for (const target of [
+      '.headrow .eyebrow',
+      '.headrow h1',
+      '.layout-two',
+      '.card.lift',
+      '.section-head',
+      '.steps',
+      '.form-grid',
+      '#eventName',
+      'select',
+      'input[type=date]',
+      'input[type=time]',
+      'textarea',
+      '.form-actions',
+      '.form-actions .secondary',
+      'aside.card',
+      '.event-art',
+      '#previewName',
+    ]) {
+      const selector = '.screen.active ' + target
+      expect
+        .soft(await appearance(page.locator(selector)), selector)
+        .toEqual(await appearance(reference.locator(selector)))
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()?.width,
+    )
+    await page.screenshot({
+      path: info.outputPath('event-builder.png'),
+      fullPage: true,
+      scale: 'css',
+    })
+    await reference.close()
+  })
+
   test('sign-in matches the local design reference', async ({ page, context }, info) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)

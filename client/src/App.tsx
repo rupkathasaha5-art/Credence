@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import type { Identity, PublicUser } from '../../shared/auth.js'
 import { api, ApiError, errorMessage } from './api.js'
 import { Shell } from './Shell.js'
 import { AccountForm } from './AccountForm.js'
+import { EventBuilder } from './events/EventBuilder.js'
+import { EventList, ManageEvent, PublicEvent } from './events/EventPages.js'
 
 function workspace(user: PublicUser | null) {
   if (!user) return '/login'
@@ -43,14 +45,25 @@ function Workspace({
               : 'Check each valid ticket in once.'}
           </p>
         </div>
-        <button className="btn secondary" onClick={signOut} disabled={busy}>
-          {busy ? 'Signing out…' : 'Sign out'}
-        </button>
+        <div className="right">
+          <button className="btn secondary" onClick={signOut} disabled={busy}>
+            {busy ? 'Signing out…' : 'Sign out'}
+          </button>
+          {organizer && (
+            <Link className="btn" to="/events/new">
+              ＋ Create event
+            </Link>
+          )}
+        </div>
       </div>
-      <article className="card">
-        <h3>{organizer ? 'Upcoming events' : 'Assigned events'}</h3>
-        <p className="sub">{organizer ? 'No events yet.' : 'No events assigned yet.'}</p>
-      </article>
+      {organizer ? (
+        <EventList compact />
+      ) : (
+        <article className="card">
+          <h3>Assigned events</h3>
+          <p className="sub">No events assigned yet.</p>
+        </article>
+      )}
     </>
   )
 }
@@ -113,6 +126,7 @@ export function App() {
     )
   }
   const redirect = <Navigate replace to={workspace(user)} />
+  const organizer = user?.role === 'organizer'
   const content = user && <Workspace user={user} signOut={signOut} busy={busy} />
   return (
     <Shell user={user} notify={notify} message={message} signOut={signOut} busy={busy}>
@@ -126,6 +140,20 @@ export function App() {
           element={user ? redirect : <AccountForm registering onSuccess={signedIn} />}
         />
         <Route path="/dashboard" element={user?.role === 'organizer' ? content : redirect} />
+        <Route
+          path="/events/new"
+          element={organizer ? <EventBuilder notify={notify} /> : redirect}
+        />
+        <Route path="/events/:slug" element={<PublicEvent organizer={organizer} />} />
+        <Route path="/manage" element={organizer ? <EventList /> : redirect} />
+        <Route
+          path="/manage/:id"
+          element={organizer ? <ManageEvent notify={notify} /> : redirect}
+        />
+        <Route
+          path="/manage/:id/edit"
+          element={organizer ? <EventBuilder notify={notify} /> : redirect}
+        />
         <Route path="/check-in" element={user?.role === 'staff' ? content : redirect} />
         <Route path="*" element={redirect} />
       </Routes>

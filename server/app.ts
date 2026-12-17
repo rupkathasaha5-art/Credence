@@ -51,10 +51,12 @@ export function createApp(config: Config, serveClient = false, covers = cloudina
   const handleErrors: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error)
     if (error instanceof mongoose.Error.VersionError) {
-      res.status(409).json({ code: 'EVENT_CONFLICT', message: 'Event changed. Reload and try again.' })
+      res
+        .status(409)
+        .json({ code: 'EVENT_CONFLICT', message: 'Event changed. Reload and try again.' })
       return
     }
-    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+    if (['entity.parse.failed', 'entity.too.large', 'encoding.unsupported'].includes(error.type)) {
       res.status(error.status).json({ code: 'BAD_BODY', message: 'Invalid request body.' })
       return
     }

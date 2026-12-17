@@ -15,10 +15,5 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
   ],
-  webServer: {
-    command: 'npm run dev:local -- --test',
-    url: baseURL + '/api/health',
-    timeout: 120_000,
-    reuseExistingServer: false,
-  },
+  globalSetup: './e2e/global-setup.ts',
 })

@@ -3,6 +3,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 @import './theme.css';
+@import './events/events.css';
 
 .account {
   max-width: 460px;
@@ -22,7 +23,7 @@
 .account .sub {
   margin-bottom: 22px;
 }
-.field + .field {
+.account .field + .field {
   margin-top: 14px;
 }
 .account-options {

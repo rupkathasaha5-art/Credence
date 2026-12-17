@@ -38,8 +38,13 @@ type Props = {
 export function Shell({ user, message, notify, signOut, busy, children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const active = pages.find(([, , path]) => path === pathname)
-  const title = pathname === '/register' ? 'Create an account' : (active?.[1] ?? 'Credence')
+  const active = pages.find(([, , path]) => path === pathname || pathname.startsWith(path + '/'))
+  const title =
+    pathname === '/register'
+      ? 'Create an account'
+      : pathname.endsWith('/edit')
+        ? 'Edit event'
+        : (active?.[1] ?? 'Credence')
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -86,8 +91,11 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
     if (!user && ['/dashboard', '/events/new', '/manage', '/check-in'].includes(path)) {
       navigate(path === '/events/new' ? '/register' : '/login')
       notify('Sign in to access your workspace.')
-    } else if (['/login', '/dashboard', '/check-in'].includes(path)) {
+    } else if (['/login', '/dashboard', '/check-in', '/events/new', '/manage'].includes(path)) {
       navigate(path)
+    } else if (path === '/events') {
+      if (user?.role === 'organizer') navigate('/manage')
+      notify('Open a published event using its public link.')
     } else if (path === '/ticket') {
       notify('Your ticket is available after event registration.')
     } else {
@@ -119,8 +127,8 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
               .map(([icon, label, path]) => (
                 <button
                   key={path}
-                  aria-current={pathname === path ? 'page' : undefined}
-                  className={pathname === path ? 'active' : ''}
+                  aria-current={active?.[2] === path ? 'page' : undefined}
+                  className={active?.[2] === path ? 'active' : ''}
                   onClick={() => go(path)}
                   disabled={busy}
                 >

@@ -1,0 +1,261 @@
+import { randomBytes } from 'node:crypto'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server-core'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../server/app.js'
+import { Session, User } from '../server/auth/models.js'
+import type { Config } from '../server/config.js'
+import { Event } from '../server/events/model.js'
+import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
+import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
+
+const origin = 'http://localhost:5173'
+const fields = {
+  name: 'Design for everyone',
+  description: 'A workshop for students and guests.',
+  venue: 'Main auditorium',
+  startAt: '2030-05-05T04:00:00.000Z',
+  timeZone: 'Asia/Kolkata',
+  capacity: 50,
+  audience: ['student', 'external'],
+  type: 'Workshop',
+}
+const cover: Cover = { publicId: 'covers/first', width: 1, height: 1, version: 1, format: 'png' }
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+)
+const store: CoverStore = {
+  upload: vi.fn(async () => cover),
+  url: (asset) => 'https://res.cloudinary.com/example/image/upload/' + asset.publicId + '.png',
+  remove: vi.fn(async () => undefined),
+}
+let db: MongoMemoryServer
+let config: Config
+let app: ReturnType<typeof createApp>
+let owner: string
+let other: string
+let staff: string
+
+async function account(name: string) {
+  const response = await request(app)
+    .post('/api/auth/register')
+    .set('Origin', origin)
+    .send({ name, email: name + '@example.org', password: randomBytes(20).toString('hex') })
+    .expect(201)
+  return response.get('Set-Cookie')![0]!.split(';')[0]!
+}
+beforeAll(async () => {
+  db = await MongoMemoryServer.create()
+  config = {
+    APP_ORIGIN: origin,
+    PORT: 4000,
+    MONGODB_URI: db.getUri(),
+    JWT_SECRET: randomBytes(32).toString('hex'),
+    NODE_ENV: 'test',
+  }
+  await mongoose.connect(config.MONGODB_URI)
+  await Promise.all([User.init(), Session.init(), Event.init()])
+  app = createApp(config, false, store)
+  owner = await account('owner')
+  other = await account('other')
+  staff = await account('crew')
+  await User.updateOne({ email: 'crew@example.org' }, { role: 'staff' })
+})
+afterAll(async () => {
+  await mongoose.disconnect()
+  await db?.stop()
+})
+function post(path: string, cookie = owner) {
+  return request(app)
+    .post('/api/events' + path)
+    .set('Origin', origin)
+    .set('Cookie', cookie)
+}
+async function create(): Promise<ManagedEvent> {
+  const result = await post('').send(fields).expect(201)
+  return result.body.event
+}
+function edit(event: ManagedEvent, name: string, cookie = owner) {
+  return request(app)
+    .patch('/api/events/' + event.id)
+    .set('Origin', origin)
+    .set('Cookie', cookie)
+    .send({ ...fields, name, revision: event.revision })
+}
+function upload(event: ManagedEvent, data: Buffer, cookie = owner) {
+  return post('/' + event.id + '/cover', cookie)
+    .set('Content-Type', 'image/png')
+    .set('If-Match', '"' + event.revision + '"')
+    .send(data)
+}
+
+describe('event lifecycle', () => {
+  it('validates the schedule, audience, optional capacity and closed input schema', async () => {
+    for (const changes of [
+      { name: '  ' },
+      { type: 'Unknown' },
+      { venue: '' },
+      { description: '' },
+      { startAt: '2030-02-30T00:00:00.000Z' },
+      { timeZone: 'not/a/zone' },
+      { audience: [] },
+      { audience: ['student', 'student'] },
+      { capacity: 0 },
+      { capacity: 2.5 },
+      { ownerId: 'fake' },
+      { status: 'published' },
+      { cover: { bytes: 'unsafe' } },
+    ])
+      await post('')
+        .send({ ...fields, ...changes })
+        .expect(400)
+    const result = await post('')
+      .send({ ...fields, capacity: null, audience: ['student'] })
+      .expect(201)
+    expect(result.body.event).toMatchObject({
+      ...fields,
+      capacity: null,
+      audience: ['student'],
+      status: 'draft',
+    })
+  })
+
+  it('keeps drafts and organizer controls private to the event owner', async () => {
+    const event = await create()
+    const path = '/api/events/' + event.id
+    await request(app).get(path).expect(401)
+    await request(app).get(path).set('Cookie', staff).expect(403)
+    await post('', staff).send(fields).expect(403)
+    await request(app).get(path).set('Cookie', other).expect(404)
+    await request(app).get('/api/events').set('Cookie', other).expect(200, { events: [] })
+    await request(app).get('/api/events/not-an-id').set('Cookie', owner).expect(404)
+    await request(app)
+      .get('/api/public/events/' + event.slug)
+      .expect(404)
+    await edit(event, 'Stolen', other).expect(404)
+    await post('/' + event.id + '/publish', other)
+      .send({ revision: 0 })
+      .expect(404)
+    await post('/' + event.id + '/close', other)
+      .send({ revision: 0 })
+      .expect(404)
+    await upload(event, png, other).expect(404)
+    await request(app).get(path).set('Cookie', owner).expect(200, { event })
+  })
+
+  it('saves edits, keeps the link stable, and blocks edits and registrations after closure', async () => {
+    const draft = await create()
+    const publicPath = '/api/public/events/' + draft.slug
+    await post('/' + draft.id + '/close')
+      .send({ revision: 0 })
+      .expect(409)
+    const updated = (await edit(draft, 'Updated workshop').expect(200)).body.event
+    expect(updated.createdAt).toEqual(draft.createdAt)
+    expect(Date.parse(updated.updatedAt)).toBeGreaterThanOrEqual(Date.parse(draft.updatedAt))
+    expect(updated.revision).toBe(1)
+    await post('/' + draft.id + '/publish')
+      .send({ revision: 0 })
+      .expect(409)
+    const published = (
+      await post('/' + draft.id + '/publish')
+        .send({ revision: 1 })
+        .expect(200)
+    ).body.event
+    expect(published.status).toBe('published')
+    expect(published.slug).toBe(draft.slug)
+    await post('/' + draft.id + '/publish')
+      .send({ revision: 2 })
+      .expect(409)
+    const edited = (await edit(published, 'New title').expect(200)).body.event
+    await request(app)
+      .get(publicPath)
+      .expect(200, {
+        event: {
+          ...fields,
+          name: 'New title',
+          status: 'published',
+          slug: draft.slug,
+          coverUrl: null,
+        },
+      })
+    const closed = (
+      await post('/' + draft.id + '/close')
+        .send({ revision: edited.revision })
+        .expect(200)
+    ).body.event
+    expect(closed.status).toBe('closed')
+    await edit(closed, 'Should fail').expect(409)
+    await post('/' + draft.id + '/publish')
+      .send({ revision: closed.revision })
+      .expect(409)
+    await upload(closed, png).expect(409)
+    const result = await request(app).get(publicPath).expect(200)
+    expect(result.body.event.status).toBe('closed')
+    const denied = await request(app)
+      .post(publicPath + '/registrations')
+      .set('Origin', origin)
+      .send({})
+      .expect(409)
+    expect(denied.body.code).toBe('EVENT_CLOSED')
+  })
+
+  it('accepts only one of two competing updates', async () => {
+    const draft = await create()
+    const results = await Promise.all([edit(draft, 'First'), edit(draft, 'Second')])
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409])
+    const saved = await Event.findById(draft.id).orFail()
+    expect(saved.name).toBe(results.find((result) => result.status === 200)?.body.event.name)
+  })
+})
+
+describe('cover images', () => {
+  it('rejects mismatched or oversized files before the storage call', async () => {
+    const event = await create()
+    vi.mocked(store.upload).mockClear()
+    await upload(event, Buffer.from('%PDF-1.7 document')).expect(400)
+    await upload(event, Buffer.alloc(maxCoverBytes + 1)).expect(413)
+    expect(store.upload).not.toHaveBeenCalled()
+  })
+  it('persists only Cloudinary metadata and keeps the existing cover on failure', async () => {
+    const draft = await create()
+    const saved = (await upload(draft, png).expect(200)).body.event
+    expect(store.upload).toHaveBeenCalledWith(draft.id, png)
+    expect(saved.coverUrl).toBe(store.url(cover))
+    vi.mocked(store.upload).mockRejectedValueOnce(new Error('private provider failure'))
+    const failure = await upload(saved, png).expect(502)
+    expect(failure.text).not.toContain('private provider failure')
+    const stored = await Event.collection.findOne({ slug: draft.slug })
+    expect(stored?.cover).toEqual(cover)
+    expect(JSON.stringify(stored)).not.toContain(png.toString('base64'))
+    vi.mocked(store.upload).mockResolvedValueOnce({ ...cover, publicId: 'covers/second' })
+    await upload(saved, png).expect(200)
+    expect(store.remove).toHaveBeenCalledWith(cover.publicId)
+    await upload(saved, png).expect(409)
+  })
+  it('reports unavailable storage without persisting an image', async () => {
+    const event = await create()
+    await request(createApp(config))
+      .post('/api/events/' + event.id + '/cover')
+      .set('Origin', origin)
+      .set('Cookie', owner)
+      .set('If-Match', '"0"')
+      .type('image/png')
+      .send(png)
+      .expect(503)
+    expect((await Event.findById(event.id).orFail()).cover).toBeUndefined()
+  })
+  it('discards a newly uploaded cover if another editor saves first', async () => {
+    const draft = await create()
+    vi.mocked(store.upload).mockImplementationOnce(async () => {
+      await edit(draft, 'Other edit').expect(200)
+      return { ...cover, publicId: 'covers/stale' }
+    })
+    await upload(draft, png).expect(409)
+    expect(store.remove).toHaveBeenCalledWith('covers/stale')
+    const saved = await Event.findById(draft.id).orFail()
+    expect(saved.cover).toBeUndefined()
+    expect(saved.name).toBe('Other edit')
+  })
+})

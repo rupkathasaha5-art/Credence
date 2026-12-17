@@ -27,30 +27,41 @@ export function cloudinaryCovers(config: Config): CoverStore | undefined {
   return {
     upload(eventId, bytes) {
       return new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream({
-          ...credentials,
-          resource_type: 'image',
-          public_id: 'credence/covers/' + eventId + '/' + randomUUID(),
-          allowed_formats: ['png', 'jpg', 'webp'],
-          overwrite: false,
-          timeout: 30_000,
-        }, (error, result) => {
-          if (error || !result) return reject(new Error('Upload failed'))
-          const { public_id, version, format, width, height } = result
-          resolve({ publicId: public_id, version, format, width, height })
-        })
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            ...credentials,
+            resource_type: 'image',
+            public_id: 'credence/covers/' + eventId + '/' + randomUUID(),
+            allowed_formats: ['png', 'jpg', 'webp'],
+            overwrite: false,
+            timeout: 30_000,
+          },
+          (error, result) => {
+            if (error || !result) return reject(new Error('Upload failed'))
+            const { public_id, version, format, width, height } = result
+            resolve({ publicId: public_id, version, format, width, height })
+          },
+        )
         stream.once('error', reject)
         stream.end(bytes)
       })
     },
     url(cover) {
       return cloudinary.url(cover.publicId, {
-        cloud_name: CLOUDINARY_CLOUD_NAME, secure: true, resource_type: 'image',
-        version: cover.version, format: cover.format,
+        cloud_name: CLOUDINARY_CLOUD_NAME,
+        secure: true,
+        resource_type: 'image',
+        analytics: false,
+        version: cover.version,
+        format: cover.format,
       })
     },
     async remove(publicId) {
-      await cloudinary.uploader.destroy(publicId, { ...credentials, resource_type: 'image', invalidate: true })
+      await cloudinary.uploader.destroy(publicId, {
+        ...credentials,
+        resource_type: 'image',
+        invalidate: true,
+      })
     },
   }
 }

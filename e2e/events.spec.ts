@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto'
+import { test, expect, type Page } from '@playwright/test'
+
+async function signUp(page: Page) {
+  await page.goto('/register')
+  await page.getByLabel('Full name').fill('Event Owner')
+  await page.getByLabel('Email address').fill(randomUUID() + '@example.org')
+  await page.getByLabel('Password', { exact: true }).fill(randomUUID())
+  await page.getByRole('button', { name: 'Create an account →' }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+}
+
+async function fillDetails(page: Page) {
+  await page.getByRole('link', { name: 'Create event' }).click()
+  await page.getByLabel('Event name').fill('Designing for everyone')
+  await page.getByLabel('Event type').selectOption('Workshop')
+  await page.getByLabel('Capacity').fill('25')
+  await page.getByLabel('Date', { exact: true }).fill('2032-04-24')
+  await page.getByLabel('Start time').fill('10:30')
+  await page.getByLabel('Venue').fill('Main auditorium')
+  await page.getByLabel('About this event').fill('Design together in small groups.')
+  await expect(page.getByLabel('Live preview')).toContainText('Designing for everyone')
+  await expect(page.getByLabel('Live preview')).toContainText('Main auditorium')
+  await expect(page.getByLabel('Live preview')).toContainText('10:30 AM')
+}
+
+test('organizer saves, edits, publishes, shares and closes a real event', async ({
+  page,
+  browser,
+}) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByRole('button', { name: /Students/ }).click()
+  await page.getByRole('button', { name: /External participants/ }).click()
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('Choose who can register')
+  await page.getByRole('button', { name: /Students/ }).click()
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page).toHaveURL(/\/manage\/[a-f0-9]{24}$/)
+  await expect(page.getByText('◷ Draft')).toBeVisible()
+  await expect(page.getByRole('link', { name: /View public page/ })).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Edit event' }).click()
+  await expect(page.getByLabel('Capacity')).toHaveValue('25')
+  await expect(page.getByLabel('Start time')).toHaveValue('10:30')
+  await expect(page.getByRole('button', { name: /External participants/ })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await page.getByLabel('Event name').fill('Design for all')
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  await expect(page.getByText('● Published')).toBeVisible()
+  const publicURL = await page.locator('.event-link').innerText()
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(publicURL)
+    await expect(guest.getByRole('heading', { level: 1 })).toHaveText('Design for all')
+    await expect(guest.getByText('Main auditorium', { exact: false })).toBeVisible()
+    await expect(guest.getByText('Students', { exact: true })).toBeVisible()
+    await guest.goto(page.url())
+    await expect(guest).toHaveURL(/\/login$/)
+    await page.getByRole('link', { name: 'All events →' }).click()
+    await page.getByRole('link', { name: /Design for all/ }).click()
+    await page.getByRole('button', { name: 'Close event' }).click()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Close event' }).click()
+    await page.getByRole('button', { name: 'Confirm closure' }).click()
+    await expect(page.getByText('● Closed')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit event' })).toHaveCount(0)
+    await guest.goto(publicURL)
+    await expect(guest.getByRole('heading', { name: 'Event closed' })).toBeVisible()
+  } finally {
+    await guest.close()
+  }
+})
+
+test('cover upload failure leaves a single editable draft and supports retry', async ({ page }) => {
+  await signUp(page)
+  await fillDetails(page)
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  )
+  await page
+    .getByLabel('Event cover', { exact: true })
+    .setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
+  await expect(page.getByAltText('Event cover preview')).toBeVisible()
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  await expect(page.getByRole('alert')).toContainText('Cloudinary is not configured')
+  await page.getByRole('button', { name: 'Remove selection' }).click()
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  await expect(page.getByText('● Published')).toBeVisible()
+  const response = await page.request.get('/api/events')
+  const { events } = await response.json()
+  expect(events).toHaveLength(1)
+  expect(events[0].status).toBe('published')
+})
+
+test('a stale draft cannot overwrite newer changes', async ({ page }) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await page.getByRole('button', { name: 'Edit event' }).click()
+  await expect(page.getByLabel('Event name')).toHaveValue('Designing for everyone')
+  const concurrent = await page.context().newPage()
+  await concurrent.goto(page.url())
+  await concurrent.getByLabel('Event name').fill('Another version')
+  await concurrent.getByRole('button', { name: 'Save draft' }).click()
+  await expect(concurrent.getByRole('heading', { level: 1 })).toHaveText('Another version')
+  await concurrent.close()
+  await page.getByLabel('Event name').fill('Stale version')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('changed')
+  await page.getByRole('button', { name: 'View latest version' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Another version')
+})

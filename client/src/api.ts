@@ -7,16 +7,29 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  options?: {
+    method?: 'POST' | 'PATCH'
+    revision?: number
+  },
+): Promise<T> {
   const response = await fetch('/api' + path, {
     signal,
     credentials: 'same-origin',
     ...(body === undefined
       ? {}
       : {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+          method: options?.method ?? 'POST',
+          headers: {
+            'Content-Type': body instanceof File ? body.type : 'application/json',
+            ...(options?.revision === undefined
+              ? {}
+              : { 'If-Match': '"' + options.revision + '"' }),
+          },
+          body: body instanceof File ? body : JSON.stringify(body),
         }),
   })
   if (response.status === 204) return undefined as T

@@ -124,3 +124,18 @@
 .activity-item + .activity-item {
   margin-top: 12px;
 }
+.reconciliation .activity-item,
+.reconciliation .section-head,
+.reconcile-actions {
+  flex-wrap: wrap;
+}
+.reconciliation .status {
+  margin-left: auto;
+  white-space: normal;
+}
+.reconcile-actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 16px;
+  align-items: center;
+}

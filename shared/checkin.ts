@@ -11,6 +11,7 @@ export const scan = z.strictObject({
     .pipe(z.string().regex(/^CR[A-F0-9]{24}$/))
     .transform((value) => 'CR-' + value.slice(2).match(/.{4}/g)!.join('-')),
   source: z.enum(sources),
+  operatorId: z.string().min(1).max(64).optional(),
 })
 export type ScanResult =
   | { status: 'accepted' | 'used'; name: string; type: string; at: string }

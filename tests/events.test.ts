@@ -359,6 +359,19 @@ describe('public registration', () => {
       users.map((user) => ({ eventId: event.id, email: user.email, userId: user._id })),
     )
     await check(staff, wrong.code).expect(200, { status: 'wrong-event' })
+    const crewId = users.find((person) => person.email === 'secondcrew@example.org')!.id
+    const replay = () =>
+      request(app)
+        .post(path)
+        .set('Origin', origin)
+        .set('Cookie', crew)
+        .send({ code: second.code, source: 'manual', operatorId: crewId })
+    await request(app)
+      .post(path)
+      .set('Origin', origin)
+      .set('Cookie', staff)
+      .send({ code: first.code, source: 'manual', operatorId: crewId })
+      .expect(403)
     for (const code of [undefined, 'bad', 'CR-' + 'A'.repeat(24)])
       await check(staff, code).expect(200, { status: 'invalid' })
     expect((await get(owner).expect(200)).body).toMatchObject({
@@ -369,7 +382,15 @@ describe('public registration', () => {
     })
     const race = await Promise.all([
       check(staff, first.code, 'camera'),
-      check(crew, first.code.toLowerCase().replaceAll('-', '')),
+      request(app)
+        .post(path)
+        .set('Origin', origin)
+        .set('Cookie', crew)
+        .send({
+          code: first.code.toLowerCase().replaceAll('-', ''),
+          source: 'manual',
+          operatorId: crewId,
+        }),
     ])
     expect(race.map((r) => r.status).sort()).toEqual([200, 201])
     expect(race.map((r) => r.body.status).sort()).toEqual(['accepted', 'used'])
@@ -387,6 +408,7 @@ describe('public registration', () => {
     expect(summary.text).not.toContain(first.code)
     expect(summary.text).not.toContain(data.email)
     await Assignment.deleteMany({ eventId: event.id })
+    await replay().expect(404)
     await get(staff).expect(404)
     await check(staff, second.code).expect(404)
     await check(owner, second.code).expect(201)

@@ -95,6 +95,13 @@ export function checkIns(config: Config) {
     async (req, res) => {
       const user: PublicUser = res.locals.user
       const input = scan.safeParse(req.body)
+      if (input.success && input.data.operatorId && input.data.operatorId !== user.id) {
+        res.status(403).json({
+          code: 'ACCOUNT_CHANGED',
+          message: 'Sign back in to the original account before syncing.',
+        })
+        return
+      }
       const result = await mongoose.connection.transaction<ScanResult | null>(async (session) => {
         const event = await access(String(req.params.id), user, session)
         if (!event) return null

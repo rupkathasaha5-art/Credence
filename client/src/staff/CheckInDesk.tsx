@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import ScannerModule from 'qr-scanner'
 import type { DeskView, ScanResult } from '../../../shared/checkin.js'
 import { api, ApiError, errorMessage } from '../api.js'
+import { Reconciliation, useOfflineDesk } from './Reconciliation.js'
+import { QueueWarning } from './offline.js'
 import './checkin.css'
 
 // Vite uses the ESM default export. NodeNext sees the package as CommonJS.
@@ -43,17 +45,39 @@ function Camera({ read, fail }: { read: (code: string) => void; fail: () => void
   return <video ref={video} aria-label="Ticket scanner" playsInline muted />
 }
 
-export function CheckInDesk({ organizer }: { organizer: boolean }) {
+type Props = { organizer: boolean; operatorId: string }
+export function CheckInDesk(props: Props) {
   const { id } = useParams()
+  return <Desk key={props.operatorId + ':' + id} {...props} id={id!} />
+}
+
+function Desk({ organizer, operatorId, id }: Props & { id: string }) {
   const path = '/check-in/' + id
+  const scope = operatorId + ':' + id
+  const local = useOfflineDesk(scope)
+  const { record } = local
+  const enabled = !!local.queue?.enabled
+  const [offline, setOffline] = useState(!navigator.onLine)
+  const [queuedMessage, setQueued] = useState('')
+  const queued = local.queue?.entries.some((entry) => entry.status === 'pending')
+    ? queuedMessage
+    : ''
+  useEffect(() => {
+    if (enabled)
+      void QrScanner.createQrEngine()
+        .then((engine) => {
+          if (engine instanceof Worker) engine.terminate()
+        })
+        .catch(() => {})
+  }, [enabled])
   const [view, setView] = useState<DeskView>()
   const [failure, setFailure] = useState('')
   const [result, setResult] = useState<ScanResult>()
   const resultPanel = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (result) resultPanel.current?.scrollIntoView({ block: 'nearest' })
-  }, [result])
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (result || queued || error) resultPanel.current?.scrollIntoView({ block: 'nearest' })
+  }, [result, queued, error])
   const [camera, setCamera] = useState(false)
   const [busy, setBusy] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -65,13 +89,23 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
     const controller = new AbortController()
     request.current = controller
     try {
-      const next = await api<DeskView>(path, undefined, controller.signal)
+      const next = await api<DeskView>(
+        path,
+        undefined,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+      )
       if (!controller.signal.aborted) {
+        setOffline(false)
         setView(next)
         setFailure('')
       }
     } catch (e) {
       if (!controller.signal.aborted) {
+        if (!(e instanceof ApiError) || e.status >= 500) {
+          setOffline(true)
+          setFailure(errorMessage(e))
+          return
+        }
         setCamera(false)
         setResult(undefined)
         setView(undefined)
@@ -84,6 +118,9 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
     reload()
     const timer = setInterval(reload, 15000)
     window.addEventListener('focus', reload)
+    const disconnect = () => setOffline(true)
+    window.addEventListener('offline', disconnect)
+    window.addEventListener('online', reload)
     const hide = () => {
       if (document.hidden) setCamera(false)
     }
@@ -93,6 +130,8 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
       request.current?.abort()
       clearInterval(timer)
       window.removeEventListener('focus', reload)
+      window.removeEventListener('offline', disconnect)
+      window.removeEventListener('online', reload)
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', hide)
     }
@@ -104,10 +143,16 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
       setBusy(true)
       setCamera(false)
       setResult(undefined)
+      setQueued('')
       setError('')
       setCode('')
       try {
-        const response = await api<ScanResult>(path, { code: value, source })
+        if (!navigator.onLine) throw new TypeError('Offline')
+        const response = await api<ScanResult>(
+          path,
+          { code: value, source, operatorId },
+          AbortSignal.timeout(12000),
+        )
         setResult(response)
         if (!request.current?.signal.aborted) await refresh()
       } catch (e) {
@@ -115,13 +160,22 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
           request.current?.abort()
           setView(undefined)
           setFailure(errorMessage(e))
+        } else if (!(e instanceof ApiError) || e.status >= 500) {
+          setOffline(true)
+          if (enabled) {
+            try {
+              setQueued(await record(value, source))
+            } catch (issue) {
+              setError(issue instanceof QueueWarning ? issue.message : 'Could not store scan.')
+            }
+          } else setError('Offline check-in is off. Could not confirm or save this scan.')
         } else setError('Could not confirm check-in. ' + errorMessage(e))
       } finally {
         pending.current = false
         setBusy(false)
       }
     },
-    [path, refresh],
+    [path, refresh, operatorId, record, enabled],
   )
   const read = useCallback((value: string) => void submit(value, 'camera'), [submit])
   const fail = useCallback(() => {
@@ -133,15 +187,30 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
       {organizer ? 'Manage event' : 'All assignments'}
     </Link>
   )
+  const reconciliation = (
+    <Reconciliation
+      state={local}
+      scope={scope}
+      path={path}
+      operatorId={operatorId}
+      available={!!view}
+      offline={offline}
+      refresh={refresh}
+      busy={busy}
+    />
+  )
   if (!view)
     return failure ? (
-      <article className="card">
-        <p role="alert">{failure}</p>
-        <button className="btn small" onClick={() => void refresh()}>
-          Try again
-        </button>
-        {back}
-      </article>
+      <>
+        <article className="card">
+          <p role="alert">{failure}</p>
+          <button className="btn small" onClick={() => void refresh()}>
+            Try again
+          </button>
+          {back}
+        </article>
+        {reconciliation}
+      </>
     ) : (
       <p role="status">Opening desk…</p>
     )
@@ -163,7 +232,9 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
           <h1>Welcome them in.</h1>
           <p className="sub">{desk.name} · Check each valid ticket in once.</p>
         </div>
-        <span className="status">● Desk open</span>
+        <span className={offline ? 'status orange' : 'status'}>
+          {offline ? '● Offline' : '● Desk open'}
+        </span>
       </div>
       <div className="layout-two desk">
         <article className="card lift">
@@ -185,6 +256,7 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
               disabled={busy}
               onClick={() => {
                 setCamera(!camera)
+                setQueued('')
                 setResult(undefined)
                 setError('')
               }}
@@ -192,11 +264,6 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
               {camera ? 'Stop camera' : '⌗ Start camera scan'}
             </button>
           </div>
-          {error && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
-          )}
         </article>
         <article className="card">
           <span className="eyebrow">MANUAL FALLBACK</span>
@@ -223,7 +290,7 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
               />
             </div>
             <button className="btn wide" style={{ marginTop: 13 }} disabled={busy}>
-              Validate ticket →
+              {offline && enabled ? 'Queue ticket →' : 'Validate ticket →'}
             </button>
           </form>
           <hr className="divider" />
@@ -231,24 +298,28 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
             ref={resultPanel}
             id="scan-result"
             className={rejected ? 'rejected' : ''}
-            role="status"
+            role={error ? 'alert' : 'status'}
           >
-            <div className="avatar">{rejected ? '!' : '✓'}</div>
+            <div className="avatar">{rejected ? '!' : queued ? '◷' : '✓'}</div>
             <div>
               <b>
                 {busy
                   ? 'Checking ticket…'
-                  : result
-                    ? {
-                        accepted: 'Checked in',
-                        used: 'Already checked in',
-                        invalid: 'Invalid ticket',
-                        'wrong-event': 'Wrong event',
-                      }[result.status]
-                    : 'Ready to check in'}
+                  : error ||
+                    queued ||
+                    (result
+                      ? {
+                          accepted: 'Checked in',
+                          used: 'Already checked in',
+                          invalid: 'Invalid ticket',
+                          'wrong-event': 'Wrong event',
+                        }[result.status]
+                      : 'Ready to check in')}
               </b>
               <div className="fine">
-                {result && 'name' in result ? (
+                {queued ? (
+                  'Pending scans do not count toward attendance.'
+                ) : result && 'name' in result ? (
                   <>
                     {result.name} · {result.type} · {clock(result.at)}
                     <br />
@@ -275,7 +346,7 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
           <div className="section-head">
             <div>
               <h3>Event check-ins</h3>
-              <span>Live tally</span>
+              <span>{offline ? 'Last confirmed tally' : 'Live tally'}</span>
             </div>
             <span className="pill">{total}</span>
           </div>
@@ -325,6 +396,7 @@ export function CheckInDesk({ organizer }: { organizer: boolean }) {
           ))}
         </article>
       </div>
+      {reconciliation}
       <div className="center" style={{ marginTop: 17 }}>
         {back}
       </div>

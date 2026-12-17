@@ -122,11 +122,20 @@ New staff set a name and password. Existing staff confirm their password. Accept
 
 ## On-site check-in
 
-Assigned staff choose **Open desk** at `/check-in`. Organizers select **Open check-in desk** on a published event’s management page. The desk requires a connection. Choose **Start camera scan** and grant camera access over HTTPS or localhost. Camera frames stay on the device. The scanner stops after one QR, when hidden or when leaving the desk. If permission is denied, enter the ticket code manually. Spaces, letter case and hyphens are flexible.
+Assigned staff choose **Open desk** at `/check-in`. Organizers select **Open check-in desk** on a published event’s management page. Open the desk while connected so the server can verify access. Choose **Start camera scan** and grant camera access over HTTPS or localhost. Camera frames stay on the device. The scanner stops after one QR, when hidden or when leaving the desk. If permission is denied, enter the ticket code manually. Spaces, letter case and hyphens are flexible.
 
 - GET `/api/check-in/:id` returns the authorized event desk, live event tally and up to ten recent arrivals with masked codes. It refreshes after validation, on focus and every 15 seconds.
 - POST `/api/check-in/:id` accepts `code` and `source` (`camera` or `manual`). The server returns 201 for an accepted arrival or 200 with `used`, `invalid` or `wrong-event` for a rejected ticket. Invalid and wrong-event results disclose no attendee details. The limit is 120 submissions per operator per minute.
-- Only the event owner and assigned staff can access a published desk. The transaction checks current access, confirmation and ticket ownership. It coordinates writes with event closure and staff removal. A unique event and registration index protects the original arrival, operator, method and server timestamp. If the connection drops, scan again to confirm the outcome.
+- Only the event owner and assigned staff can access a published desk. The transaction checks current access, confirmation and ticket ownership. It coordinates writes with event closure and staff removal. A unique event and registration index protects the original arrival, operator, method and server timestamp. When the client supplies an `operatorId`, the server checks that it matches the signed-in account.
+
+### Offline check-in
+
+1. On a trusted device, turn on **Offline check-in** for this account and event. It starts off. Keep the authorized desk open during the outage. Reloading the app requires connectivity.
+2. Scan or enter codes as usual. During connection failures the browser queues correctly formatted tickets in IndexedDB and flags repeated pending codes. A queued scan is unverified. The tally shows the last confirmed attendance.
+3. Reconnect before closing the event. Return to the same account, event and browser if necessary. Under **Reconcile scans**, review the masked endings and local scan times, then choose **Sync pending**. Each scan goes through the normal authorization and admission transaction. If sync stops, retry the remaining scans after restoring connectivity or access.
+4. **Accepted** records count at the server’s check-in time. **Rejected** means an invalid or wrong-event ticket. **Needs review** flags an existing arrival, including one whose earlier confirmation may have been lost. Compare the timestamps and leave the original arrival intact. A closed or revoked desk blocks replay.
+
+Pending records contain the full code, method and device timestamp until resolved or explicitly discarded. A successful response removes the full code and keeps the masked outcome until **Clear results**. Switching off offline mode or signing out leaves the queue on this device. Browser storage can be cleared or evicted, so sync promptly. **Discard pending** permanently removes local unsynced scans after confirmation. Neither action changes attendance on the server.
 
 ## Quick start
 

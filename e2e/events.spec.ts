@@ -24,6 +24,40 @@ async function fillDetails(page: Page) {
   await expect(page.getByLabel('Live preview')).toContainText('10:30 AM')
 }
 
+test('a queued arrival reaches the authorized desk exactly once after reconnecting', async ({
+  page,
+  context,
+}) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  const guest = await context.newPage()
+  await guest.goto(await page.locator('.event-link').innerText())
+  await guest.getByLabel('Full name').fill('Local Guest')
+  await guest.getByLabel('Email address').fill('offline@example.org')
+  await guest.getByRole('button', { name: /Register for free/ }).click()
+  const code = (await guest.locator('.ticket-top .pill').innerText()).split('#')[1]!
+  await guest.close()
+  await page.getByRole('link', { name: 'Open check-in desk' }).click()
+  const toggle = page.getByRole('switch', { name: 'Offline check-in' })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await context.setOffline(true)
+  await page.getByLabel('Ticket code', { exact: true }).fill(code)
+  await page.getByRole('button', { name: /Queue ticket/ }).click()
+  await expect(page.getByText(/1 pending/)).toBeVisible()
+  await expect(page.locator('.mini-stat')).toContainText('0 of 1 registered')
+  await context.setOffline(false)
+  await page.reload()
+  await page.getByRole('button', { name: 'Sync pending' }).click()
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible()
+  await expect(page.locator('.mini-stat')).toContainText('1 of 1 registered')
+  await page.reload()
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sync pending' })).toHaveCount(0)
+  await expect(page.locator('.mini-stat')).toContainText('1 of 1 registered')
+})
+
 test('participants register, join the waitlist and see a promotion', async ({ page, browser }) => {
   await signUp(page)
   await fillDetails(page)

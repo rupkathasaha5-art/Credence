@@ -224,7 +224,7 @@ export function App() {
         <Route path="/check-in" element={user?.role === 'staff' ? content : redirect} />
         <Route
           path="/check-in/:id"
-          element={user ? <CheckInDesk organizer={organizer} /> : redirect}
+          element={user ? <CheckInDesk organizer={organizer} operatorId={user.id} /> : redirect}
         />
         <Route path="*" element={redirect} />
       </Routes>

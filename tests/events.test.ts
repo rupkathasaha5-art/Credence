@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import mongoose from 'mongoose'
-import { MongoMemoryServer } from 'mongodb-memory-server-core'
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { Session, User } from '../server/auth/models.js'
 import type { Config } from '../server/config.js'
 import { Event } from '../server/events/model.js'
+import { Registration } from '../server/registrations/model.js'
 import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
@@ -32,7 +33,7 @@ const store: CoverStore = {
   url: (asset) => 'https://res.cloudinary.com/example/image/upload/' + asset.publicId + '.png',
   remove: vi.fn(async () => undefined),
 }
-let db: MongoMemoryServer
+let db: MongoMemoryReplSet
 let config: Config
 let app: ReturnType<typeof createApp>
 let owner: string
@@ -48,7 +49,7 @@ async function account(name: string) {
   return response.get('Set-Cookie')![0]!.split(';')[0]!
 }
 beforeAll(async () => {
-  db = await MongoMemoryServer.create()
+  db = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
   config = {
     APP_ORIGIN: origin,
     PORT: 4000,
@@ -57,7 +58,13 @@ beforeAll(async () => {
     NODE_ENV: 'test',
   }
   await mongoose.connect(config.MONGODB_URI)
-  await Promise.all([User.init(), Session.init(), Event.init(), Assignment.init()])
+  await Promise.all([
+    User.init(),
+    Session.init(),
+    Event.init(),
+    Assignment.init(),
+    Registration.init(),
+  ])
   app = createApp(config, false, store)
   owner = await account('owner')
   other = await account('other')
@@ -91,6 +98,124 @@ function upload(event: ManagedEvent, data: Buffer, cookie = owner) {
     .set('If-Match', '"' + event.revision + '"')
     .send(data)
 }
+
+describe('public registration', () => {
+  const data = { name: 'Alex Doe', type: 'student', email: 'student@example.org' }
+  async function publish(
+    capacity: number | null,
+    waitlistEnabled = false,
+    audience = ['student', 'external'],
+  ): Promise<ManagedEvent> {
+    const draft = (
+      await post('')
+        .send({ ...fields, capacity, waitlistEnabled, audience })
+        .expect(201)
+    ).body.event
+    return (
+      await post('/' + draft.id + '/publish')
+        .send({ revision: draft.revision })
+        .expect(200)
+    ).body.event
+  }
+  function submit(event: ManagedEvent, values = {}) {
+    return request(app)
+      .post('/api/public/events/' + event.slug + '/registrations')
+      .set('Origin', origin)
+      .send({ ...data, ...values })
+  }
+  it('validates both types, limits duplicate emails per event and rejects private or closed events', async () => {
+    const event = await publish(null)
+    await submit(event).expect(201, { status: 'confirmed' })
+    await submit(event, { email: ' STUDENT@example.org ' }).expect(409)
+    await submit(event, {
+      email: 'guest@example.org',
+      type: 'external',
+      organization: 'Example College',
+    }).expect(201, { status: 'confirmed' })
+    for (const invalid of [
+      { email: 'no' },
+      { name: '  ' },
+      { type: 'staff' },
+      { status: 'confirmed' },
+      { email: { $ne: '' } },
+    ])
+      await submit(event, invalid).expect(400)
+    const otherEvent = await publish(1, false, ['student'])
+    await submit(otherEvent, { type: 'external' }).expect(400)
+    await submit(otherEvent).expect(201)
+    await submit(await create()).expect(404)
+    await post('/' + event.id + '/close')
+      .send({ revision: event.revision })
+      .expect(200)
+    await submit(event, { email: 'late@example.org' }).expect(409)
+    expect(await Registration.countDocuments({ eventId: event.id })).toBe(2)
+    const details = await request(app).get('/api/public/events/' + event.slug)
+    expect(details.text).not.toContain(data.email)
+  })
+  it('serializes the final seat and prevents capacity reductions below attendance', async () => {
+    const event = await publish(2)
+    const repeated = await Promise.all([submit(event), submit(event)])
+    expect(repeated.map((r) => r.status).sort()).toEqual([201, 409])
+    const race = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => submit(event, { email: 'last' + i + '@example.org' })),
+    )
+    expect(race.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409, 409])
+    expect(await Registration.countDocuments({ eventId: event.id, status: 'confirmed' })).toBe(2)
+    expect((await Event.findById(event.id).orFail()).reservedSeats).toBe(2)
+    await request(app)
+      .patch('/api/events/' + event.id)
+      .set('Cookie', owner)
+      .set('Origin', origin)
+      .send({ ...fields, capacity: 1, revision: event.revision })
+      .expect(400)
+  })
+  it('requires waitlist consent and promotes only the first person once into a free seat', async () => {
+    const event = await publish(1, true)
+    await submit(event).expect(201)
+    const second = { email: 'second@example.org', type: 'external' }
+    const rejected = await submit(event, second).expect(409)
+    expect(rejected.body.code).toBe('WAITLIST_ONLY')
+    const a = (await submit(event, { ...second, joinWaitlist: true }).expect(201)).body
+    const b = (await submit(event, { email: 'third@example.org', joinWaitlist: true }).expect(201))
+      .body
+    expect(a.status).toBe('waitlisted')
+    expect([a.position, b.position]).toEqual([1, 2])
+    expect(a).not.toHaveProperty('ticket')
+    const path = '/' + event.id + '/waitlist'
+    const list = (cookie: string) =>
+      request(app)
+        .get('/api/events' + path)
+        .set('Cookie', cookie)
+    await list(other).expect(404)
+    await list(staff).expect(403)
+    const queue = (await list(owner).expect(200)).body
+    expect(queue.entries[0].email).toBe(second.email)
+    const promote = (index: number, cookie = owner) =>
+      post(path + '/' + queue.entries[index].id + '/promote', cookie).send({})
+    await promote(0).expect(409)
+    await promote(0, other).expect(404)
+    await promote(0, staff).expect(403)
+    await request(app)
+      .patch('/api/events/' + event.id)
+      .set('Cookie', owner)
+      .set('Origin', origin)
+      .send({ ...fields, capacity: 2, waitlistEnabled: true, revision: event.revision })
+      .expect(200)
+    await submit(event, { email: 'cut@example.org' }).expect(409)
+    await promote(1).expect(409)
+    const race = await Promise.all([promote(0), promote(0)])
+    expect(race.map((r) => r.status).sort()).toEqual([200, 409])
+    const check = (statusKey: string) =>
+      request(app)
+        .post('/api/public/events/' + event.slug + '/registrations/status')
+        .set('Origin', origin)
+        .send({ statusKey })
+    await check(a.statusKey).expect(200, { status: 'confirmed' })
+    await check(b.statusKey).expect(200, { status: 'waitlisted', position: 1 })
+    await check('0'.repeat(64)).expect(404)
+    expect(await Registration.countDocuments({ eventId: event.id, status: 'confirmed' })).toBe(2)
+  })
+})
 
 describe('event staff', () => {
   const password = randomBytes(24).toString('hex')
@@ -203,6 +328,8 @@ describe('public discovery', () => {
       venue: 'Discovery Hall',
       status: 'published',
       startAt: '2050-02-01T00:00:00.000Z',
+      waitlistEnabled: false,
+      availability: 'open',
       coverUrl: null,
     })
     const end = await request(app).get('/api/public/events?q=Discovery%20Hall&page=2').expect(200)
@@ -334,6 +461,8 @@ describe('event lifecycle', () => {
           name: 'New title',
           status: 'published',
           slug: draft.slug,
+          waitlistEnabled: false,
+          availability: 'open',
           coverUrl: null,
         },
       })

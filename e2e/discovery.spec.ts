@@ -57,7 +57,7 @@ test('home navigation and event discovery', async ({ page, request, baseURL, isM
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('link', { name: new RegExp(name) }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
-  await expect(page.getByText('Registration is not available yet.')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Register for free →'})).toBeVisible()
   await page.goBack()
   await expect(page.getByLabel('Event or venue')).toHaveValue(name)
   await page.getByRole('link', { name: 'Clear' }).click()

@@ -14,6 +14,7 @@ import {
 } from '../../shared/events.js'
 import { requireUser } from '../auth/session.js'
 import { manageStaff } from '../staff/router.js'
+import { registrations, waitlist, availability } from '../registrations/router.js'
 import type { Config } from '../config.js'
 import type { CoverStore } from '../storage/cloudinary.js'
 import { Event, type EventRecord } from './model.js'
@@ -46,6 +47,8 @@ function details(record: EventRecord, store?: CoverStore): EventDetails {
     description,
     venue,
     capacity: capacity ?? null,
+    waitlistEnabled: record.waitlistEnabled,
+    availability: availability(record),
     audience,
     status,
     slug,
@@ -96,18 +99,7 @@ export function publicEvents(store?: CoverStore) {
       hasNext: rows.length > limit,
     })
   })
-  router.post('/:slug/registrations', async (req, res) => {
-    const event = await Event.findOne({ slug: req.params.slug }).select('status')
-    if (!event || event.status === 'draft') return missing(res)
-    if (event.status === 'closed') {
-      res.status(409).json({ code: 'EVENT_CLOSED', message: 'This event is closed.' })
-      return
-    }
-    // Registration and seat allocation arrive together in M5.
-    res
-      .status(503)
-      .json({ code: 'REGISTRATION_UNAVAILABLE', message: 'Registration is not available yet.' })
-  })
+  router.use('/:slug/registrations', registrations())
   router.get('/:slug', async (req, res) => {
     const event = await Event.findOne({
       slug: req.params.slug,
@@ -130,6 +122,7 @@ export function eventRouter(config: Config, store?: CoverStore) {
     next()
   })
   router.use('/:id/staff', manageStaff())
+  router.use('/:id/waitlist', waitlist())
   router.get('/', async (_req, res) => {
     const events = await Event.find({ ownerId: res.locals.user.id }).sort({ startAt: 1 })
     res.json({ events: events.map((event) => managed(event, store)) })
@@ -153,9 +146,25 @@ export function eventRouter(config: Config, store?: CoverStore) {
     const { revision, ...changes } = parsed.data
     const event = res.locals.event
     if (event.status === 'closed' || event.__v !== revision) return conflict(res)
-    event.set(changes)
-    await event.save()
-    res.json({ event: managed(event, store) })
+    const updated = await Event.findOneAndUpdate(
+      {
+        _id: event._id,
+        ownerId: res.locals.user.id,
+        __v: revision,
+        status: { $ne: 'closed' },
+        ...(changes.capacity === null
+          ? {}
+          : { reservedSeats: { $not: { $gt: changes.capacity } } }),
+      },
+      { $set: changes, $inc: { __v: 1 } },
+      { returnDocument: 'after', runValidators: true },
+    )
+    if (!updated) {
+      if (changes.capacity !== null && event.reservedSeats > changes.capacity)
+        return invalid(res, 'Capacity cannot be lower than the number of confirmed attendees.')
+      return conflict(res)
+    }
+    res.json({ event: managed(updated, store) })
   })
   for (const [action, from, to] of [
     ['publish', 'draft', 'published'],

@@ -1,0 +1,27 @@
+.capacity-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.registration h2 {
+  margin-bottom: 5px;
+}
+.registration .sub {
+  font-size: 12px;
+  margin-bottom: 17px;
+}
+.registration .wide {
+  margin-top: 16px;
+}
+.registration .fine {
+  margin: 13px 0 0;
+}
+.registration .field {
+  min-width: 0;
+}
+.registration .field input,
+.registration .field select {
+  min-width: 0;
+  max-width: 100%;
+}

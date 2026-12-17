@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { EventDetails, ManagedEvent } from '../../../shared/events.js'
 import { api, ApiError, errorMessage } from '../api.js'
 import { StaffPanel } from '../staff/Staff.js'
+import { RegistrationForm, Waitlist } from './Registration.js'
 import {
   audienceNames,
   eventDate,
@@ -266,6 +267,7 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
           )}
         </article>
       </div>
+      {!draft && <Waitlist event={event} notify={notify} />}
       <StaffPanel id={event.id} closed={closed} notify={notify} />
     </div>
   )
@@ -292,7 +294,14 @@ export function PublicEvent({ organizer }: { organizer: boolean }) {
               <div className="banner">
                 <span className="eyebrow">
                   <i className="dot" />
-                  {event.status === 'closed' ? 'EVENT CLOSED' : 'PUBLISHED EVENT'}
+                  {
+                    {
+                      closed: 'EVENT CLOSED',
+                      open: 'REGISTRATION OPEN',
+                      full: 'EVENT FULL',
+                      waitlist: 'WAITLIST OPEN',
+                    }[event.availability]
+                  }
                 </span>
                 <h1>{event.name}</h1>
                 <div className="chips">
@@ -322,15 +331,7 @@ export function PublicEvent({ organizer }: { organizer: boolean }) {
                 </div>
               </article>
             </article>
-            <aside className="card lift">
-              <span className="eyebrow">REGISTRATION</span>
-              <h2>{event.status === 'closed' ? 'Event closed' : 'Join us'}</h2>
-              <p className="sub">
-                {event.status === 'closed'
-                  ? 'This event is closed. Registration has ended.'
-                  : 'Registration is not available yet.'}
-              </p>
-            </aside>
+            <RegistrationForm event={event} />
           </div>
         </>
       )}

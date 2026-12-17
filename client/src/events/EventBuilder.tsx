@@ -44,6 +44,7 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
   const [description, setDescription] = useState(initial?.description ?? '')
   const [type, setType] = useState<string>(initial?.type ?? types[0])
   const [capacity, setCapacity] = useState(initial?.capacity?.toString() ?? '')
+  const [waitlistEnabled, setWaitlistEnabled] = useState(initial?.waitlistEnabled ?? false)
   const [audience, setAudience] = useState(initial?.audience ?? [...audiences])
   const original = initial && localFields(new Date(initial.startAt))
   const [date, setDate] = useState(original?.date ?? '')
@@ -91,6 +92,7 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
       venue,
       audience,
       capacity: capacity ? Number(capacity) : null,
+      waitlistEnabled: Boolean(capacity) && waitlistEnabled,
       startAt: unchanged ? initial.startAt : start.toISOString(),
       timeZone: unchanged ? initial.timeZone : zone,
     })
@@ -194,7 +196,21 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="capacity">Capacity</label>
+                <div className="capacity-label">
+                  <label htmlFor="capacity">Capacity</label>
+                  {capacity && (
+                    <button
+                      className="text-link"
+                      type="button"
+                      role="switch"
+                      aria-label="Waitlist"
+                      aria-checked={waitlistEnabled}
+                      onClick={() => setWaitlistEnabled(!waitlistEnabled)}
+                    >
+                      Waitlist {waitlistEnabled ? 'on' : 'off'}
+                    </button>
+                  )}
+                </div>
                 <input
                   id="capacity"
                   type="number"

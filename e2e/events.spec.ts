@@ -24,6 +24,39 @@ async function fillDetails(page: Page) {
   await expect(page.getByLabel('Live preview')).toContainText('10:30 AM')
 }
 
+test('participants register, join the waitlist and see a promotion', async ({ page, browser }) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByLabel('Capacity').fill('1')
+  await page.getByRole('switch', { name: 'Waitlist' }).click()
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  const url = await page.locator('.event-link').innerText()
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(url)
+    await guest.getByLabel('Full name').fill('Alex Student')
+    await guest.getByLabel('Email address').fill('alex@example.org')
+    await guest.getByRole('button', { name: /Register for free/ }).click()
+    await expect(guest.getByRole('heading', { name: 'You’re registered!' })).toBeVisible()
+    await guest.reload()
+    await guest.getByLabel('Full name').fill('External Guest')
+    await guest.getByLabel('Email address').fill('guest@example.org')
+    await guest.getByLabel('I’m attending as').selectOption('external')
+    await guest.getByRole('button', { name: /Join waitlist/ }).click()
+    await expect(guest.getByText('#1', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Edit event' }).click()
+    await page.getByLabel('Capacity').fill('2')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText(/guest@example.org/)).toBeVisible()
+    await page.getByRole('button', { name: 'Confirm seat' }).click()
+    await expect(page.getByText('No one is waiting.')).toBeVisible()
+    await guest.getByRole('button', { name: 'Check status' }).click()
+    await expect(guest.getByRole('heading', { name: 'You’re registered!' })).toBeVisible()
+  } finally {
+    await guest.close()
+  }
+})
+
 test('staff accept once and lose desk access when removed', async ({ page, browser }) => {
   await signUp(page)
   await fillDetails(page)

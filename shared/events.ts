@@ -24,6 +24,7 @@ export const eventFields = z.strictObject({
       }
     }, 'Invalid event time zone.'),
   capacity: z.number().int().positive().max(1_000_000).nullable(),
+  waitlistEnabled: z.boolean().default(false),
   audience: z
     .array(z.enum(audiences))
     .min(1, 'Choose who can register.')
@@ -45,6 +46,7 @@ export const discoveryQuery = z.strictObject({
 export type PublicListing = { events: EventDetails[]; hasNext: boolean }
 export type EventFields = z.infer<typeof eventFields>
 export type EventDetails = EventFields & {
+  availability: 'open' | 'waitlist' | 'full' | 'closed'
   slug: string
   status: (typeof statuses)[number]
   coverUrl: string | null

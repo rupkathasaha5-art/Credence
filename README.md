@@ -8,7 +8,24 @@ The home page at `/` introduces Credence and shows up to three upcoming publishe
 
 The public API at `GET /api/public/events` accepts optional `q` (literal search, up to 80 characters), `type`, and `page` (starting at 1). It returns `events` and `hasNext` with 12 events per page. The home page uses `upcoming=yes` to request three future events. The server sends only public event fields.
 
-Drafts are private. Closed events disappear from discovery, but their shared URLs at `/events/:slug` continue to show the closure notice. Published pages show the configured capacity and audience. Participant registration is unavailable in this milestone.
+Drafts are private. Closed events disappear from discovery, but their shared URLs at `/events/:slug` continue to show the closure notice. Published pages show the configured capacity, eligible audience and registration availability.
+
+## Registration and waitlists
+
+Students and external guests can register from an event’s public link. The form requires a name, email and eligible participant type. College or organization is optional. Each normalized email is unique within an event. A successful registration confirms the seat on screen. QR tickets and email delivery remain pending for M6.
+
+To enable a waitlist, enter a capacity in the event builder and turn **Waitlist** on. When seats run out, applicants explicitly choose **Join waitlist**. If a seat fills while someone is completing the form, the page asks them to opt in. A waitlisted person sees their position and can use **Check status** while the page remains open. The private status key stays in page memory and is lost on reload.
+
+Organizers can increase capacity, then use **Confirm seat** in the event’s waitlist to promote the first person. Existing entries retain priority even when new waitlist entries are disabled. A closed event accepts neither registrations nor promotions.
+
+| Request | Behavior |
+| --- | --- |
+| POST /api/public/events/:slug/registrations | Accepts name, email, type, optional organization and joinWaitlist. Returns confirmed or waitlisted with a position and private status key. |
+| POST /api/public/events/:slug/registrations/status | Checks an event-specific status key without returning attendee information. |
+| GET /api/events/:id/waitlist | Lists the owner’s queue with server-calculated positions and promotion availability. |
+| POST /api/events/:id/waitlist/:registrationId/promote | Confirms only the first waiting person when a seat is available. |
+
+Registration requires MongoDB Atlas or a replica set. Local preview and integration tests start a temporary single-node replica set. Each transaction writes the event sequence first, serializing seat decisions against concurrent admissions, edits and closure. The registration and reservation counters commit together. A unique event/email index prevents duplicates. The event/status/sequence index supports queue ordering. MongoDB aggregation calculates positions using a count at entry and ordered document numbers for subsequent reads. Only a digest of the waitlist status key is stored.
 
 ## Accounts
 
@@ -27,7 +44,7 @@ Write requests must include the configured browser Origin. Signup passwords requ
 
 Choose **Create event** on the organizer dashboard. The preview changes as you type. Enter the name, event type, local date and time, venue, description and eligible participant types. Leave capacity blank for unlimited seats. Both saving and publishing require valid details. Times are stored in UTC with the organizer’s browser time zone. The public page uses the event time zone.
 
-**Save draft** keeps the event private. Use **Event management** to find all events, edit an event, publish it, or copy its public link. Publishing keeps the same link through later edits. Closing requires confirmation, prevents further edits and registration, and keeps a closed notice at the shared URL. Participant registration and seat allocation are scheduled for M5.
+**Save draft** keeps the event private. Use **Event management** to find all events, edit an event, publish it, or copy its public link. Publishing keeps the same link through later edits. Closing requires confirmation, prevents further edits and registration, and keeps a closed notice at the shared URL.
 
 | Request | Behavior |
 | --- | --- |

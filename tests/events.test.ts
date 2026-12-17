@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js'
 import { Session, User } from '../server/auth/models.js'
 import type { Config } from '../server/config.js'
 import { Event } from '../server/events/model.js'
+import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
 
@@ -56,7 +57,7 @@ beforeAll(async () => {
     NODE_ENV: 'test',
   }
   await mongoose.connect(config.MONGODB_URI)
-  await Promise.all([User.init(), Session.init(), Event.init()])
+  await Promise.all([User.init(), Session.init(), Event.init(), Assignment.init()])
   app = createApp(config, false, store)
   owner = await account('owner')
   other = await account('other')
@@ -90,6 +91,90 @@ function upload(event: ManagedEvent, data: Buffer, cookie = owner) {
     .set('If-Match', '"' + event.revision + '"')
     .send(data)
 }
+
+describe('event staff', () => {
+  const password = randomBytes(24).toString('hex')
+  const join = (token: string, secret = password) =>
+    request(app)
+      .post('/api/invitations/accept')
+      .set('Origin', origin)
+      .send({ token, name: 'Desk Member', password: secret })
+  const remove = (path: string, cookie = owner) =>
+    request(app)
+      .delete('/api/events' + path)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+  it('restricts invitations, listing and revocation to the organizer', async () => {
+    const event = await create()
+    const path = '/' + event.id + '/staff'
+    const email = 'invite@example.org'
+    await post(path, other).send({ email }).expect(404)
+    await post(path, staff).send({ email }).expect(403)
+    await post(path).send({ email: 'bad' }).expect(400)
+    await post(path).send({ email: 'owner@example.org' }).expect(409)
+    const { member, token } = (await post(path).send({ email }).expect(201)).body
+    await post(path).send({ email: email.toUpperCase() }).expect(409)
+    await request(app)
+      .get('/api/events' + path)
+      .set('Cookie', other)
+      .expect(404)
+    await request(app)
+      .get('/api/events' + path)
+      .set('Cookie', owner)
+      .expect(200, { staff: [member] })
+    expect(JSON.stringify(await Assignment.collection.findOne({ email }))).not.toContain(token)
+    await remove(path + '/' + member.id, other).expect(404)
+    await remove(path + '/' + member.id).expect(204)
+    await join(token).expect(410)
+  })
+  it('rejects expired invitations without creating a user', async () => {
+    const event = await create()
+    const email = 'expired@example.org'
+    const { token } = (
+      await post('/' + event.id + '/staff')
+        .send({ email })
+        .expect(201)
+    ).body
+    await Assignment.updateOne({ email }, { expiresAt: new Date(0) })
+    await join(token).expect(410)
+    expect(await User.exists({ email })).toBeNull()
+  })
+  it('claims once, checks current assignment and revokes access immediately', async () => {
+    const event = await create()
+    const path = '/' + event.id + '/staff'
+    const email = 'gate@example.org'
+    const { member, token } = (await post(path).send({ email }).expect(201)).body
+    const results = await Promise.all([join(token), join(token)])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 410])
+    const success = results.find((r) => r.status === 200)!
+    expect(success.body.user.role).toBe('staff')
+    const cookie = success.get('Set-Cookie')![0]!.split(';')[0]!
+    const desks = (suffix = '', session = cookie) =>
+      request(app)
+        .get('/api/assignments' + suffix)
+        .set('Cookie', session)
+    await desks().expect(200, { desks: [] })
+    await post('/' + event.id + '/publish')
+      .send({ revision: 0 })
+      .expect(200)
+    await desks('', owner).expect(403)
+    await desks('/' + event.id, staff).expect(404)
+    await desks('/' + event.id).expect(200)
+    expect((await desks()).body.desks.map((d: ManagedEvent) => d.id)).toEqual([event.id])
+    await join(token).expect(410)
+    await remove(path + '/' + member.id).expect(204)
+    await desks('/' + event.id).expect(404)
+    await desks().expect(200, { desks: [] })
+    const next = (await post(path).send({ email }).expect(201)).body
+    await join(next.token, randomBytes(16).toString('hex')).expect(403)
+    await join(next.token).expect(200)
+    await post('/' + event.id + '/close')
+      .send({ revision: 1 })
+      .expect(200)
+    await desks('/' + event.id).expect(404)
+    await post(path).send({ email: 'late@example.org' }).expect(409)
+  })
+})
 
 describe('event lifecycle', () => {
   it('validates the schedule, audience, optional capacity and closed input schema', async () => {

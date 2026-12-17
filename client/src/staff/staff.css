@@ -1,0 +1,25 @@
+.staff-form,
+.staff-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.staff-form {
+  align-items: flex-end;
+}
+.staff-form .field,
+.staff-row strong {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff-row {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  font-size: 12px;
+}
+.account .sub {
+  overflow-wrap: anywhere;
+}

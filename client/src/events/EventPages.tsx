@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { EventDetails, ManagedEvent } from '../../../shared/events.js'
 import { api, ApiError, errorMessage } from '../api.js'
+import { StaffPanel } from '../staff/Staff.js'
 import {
   audienceNames,
   eventDate,
@@ -265,6 +266,7 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
           )}
         </article>
       </div>
+      <StaffPanel id={event.id} closed={closed} notify={notify} />
     </div>
   )
 }

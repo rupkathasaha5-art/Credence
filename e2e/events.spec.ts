@@ -24,6 +24,35 @@ async function fillDetails(page: Page) {
   await expect(page.getByLabel('Live preview')).toContainText('10:30 AM')
 }
 
+test('staff accept once and lose desk access when removed', async ({ page, browser }) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  await page.getByLabel('Staff email').fill(randomUUID() + '@example.org')
+  await page.getByRole('button', { name: 'Create invitation' }).click()
+  const link = await page.getByLabel('Private invitation link').inputValue()
+  const staff = await browser.newPage()
+  try {
+    await staff.goto(link)
+    await staff.getByLabel('Full name').fill('Desk Staff')
+    await staff.getByLabel('Create password').fill(randomUUID())
+    await staff.getByRole('button', { name: /Accept invitation/ }).click()
+    await staff.getByRole('link', { name: /Designing for everyone/ }).click()
+    await expect(staff.getByText('✓ Assigned')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('active', { exact: true })).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(page.getByText('No staff assigned yet.')).toBeVisible()
+    await staff.reload()
+    await expect(staff.getByRole('alert')).toContainText('no longer available')
+    await staff.goto(link)
+    await expect(staff.getByRole('alert')).toContainText('already been used')
+  } finally {
+    await staff.close()
+  }
+})
+
 test('organizer saves, edits, publishes, shares and closes a real event', async ({
   page,
   browser,

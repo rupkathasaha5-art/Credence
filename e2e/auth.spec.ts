@@ -48,6 +48,7 @@ test('organizer signup, session restore, logout and login', async ({ page, conte
 })
 
 test('staff navigation is limited to their desk', async ({ page }) => {
+  await page.route('**/api/assignments', (route) => route.fulfill({ json: { desks: [] } }))
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({
       json: { user: { id: 'crew', name: 'Desk Staff', role: 'staff', email: 'crew@example.org' } },

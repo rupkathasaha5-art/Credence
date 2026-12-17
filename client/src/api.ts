@@ -12,7 +12,7 @@ export async function api<T>(
   body?: unknown,
   signal?: AbortSignal,
   options?: {
-    method?: 'POST' | 'PATCH'
+    method?: 'POST' | 'PATCH' | 'DELETE'
     revision?: number
   },
 ): Promise<T> {

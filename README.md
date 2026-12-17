@@ -4,7 +4,7 @@ Credence is a college event registration, check-in and certificate verification 
 
 ## Accounts
 
-Open `/register` to create an organizer account or `/login` to sign in. Organizers and staff share the login form. Public sign-up cannot create staff accounts. Staff provisioning belongs to the event assignment milestone. Email password reset is unavailable.
+Open `/register` to create an organizer account or `/login` to sign in. Organizers and staff share the login form. Staff join through an invitation. Email password reset is unavailable.
 
 | Request | Behavior |
 | --- | --- |
@@ -36,6 +36,16 @@ MongoDB indexes the unique public slug, owner/status/start time and status/start
 Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the backend environment for `npm run dev` or production. Keep the secret out of the client. **Add cover** accepts JPEG, PNG or WebP up to 5 MiB. The preview uses a temporary browser object URL. The backend checks ownership, size, MIME type and file signature before streaming a signed upload to Cloudinary. MongoDB stores only the public ID, version, format, width and height. Covers are public assets, so avoid confidential artwork.
 
 The temporary local server deliberately runs without Cloudinary credentials. You can publish without a cover. If an upload fails, the draft remains editable and the previous cover is preserved. Retry or choose **Remove selection**.
+
+## Assigning staff
+
+In **Event management**, select a draft or published event. Under **Check-in staff**, enter the staff member’s email, choose **Create invitation**, and copy the private link. Share it directly with the intended person through a trusted channel. Credence does not send an email or independently verify mailbox ownership. Anyone with the link could claim a new account. The link is displayed once, expires in 24 hours and can be used once. Remove and recreate an invitation if it is lost or expired.
+
+New staff set a name and password. Existing staff confirm their password. Acceptance signs the browser into the staff account. Staff see only their assigned published events at `/check-in`. Draft assignments appear after publication. Closing the event or removing the assignment blocks subsequent desk requests immediately. Open staff screens refresh on focus and every 30 seconds. Ticket scanning belongs to M7.
+
+- Owners use GET and POST `/api/events/:id/staff` and DELETE `/api/events/:id/staff/:assignmentId`.
+- The browser sends the private link fragment to POST `/api/invitations/inspect` and POST `/api/invitations/accept` in the request body. MongoDB stores a SHA-256 digest of the random token and an expiry. An atomic update consumes the digest. Unique indexes prevent duplicate event/email and event/user assignments.
+- Staff use GET `/api/assignments` and GET `/api/assignments/:eventId`. The server checks the current role, assignment and publication status on each request.
 
 ## Quick start
 

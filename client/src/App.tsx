@@ -5,6 +5,7 @@ import { api, ApiError, errorMessage } from './api.js'
 import { Shell } from './Shell.js'
 import { AccountForm } from './AccountForm.js'
 import { EventBuilder } from './events/EventBuilder.js'
+import { StaffDesks, Invitation } from './staff/Staff.js'
 import { EventList, ManageEvent, PublicEvent } from './events/EventPages.js'
 
 function workspace(user: PublicUser | null) {
@@ -56,14 +57,7 @@ function Workspace({
           )}
         </div>
       </div>
-      {organizer ? (
-        <EventList compact />
-      ) : (
-        <article className="card">
-          <h3>Assigned events</h3>
-          <p className="sub">No events assigned yet.</p>
-        </article>
-      )}
+      {organizer ? <EventList compact /> : <StaffDesks />}
     </>
   )
 }
@@ -154,7 +148,8 @@ export function App() {
           path="/manage/:id/edit"
           element={organizer ? <EventBuilder notify={notify} /> : redirect}
         />
-        <Route path="/check-in" element={user?.role === 'staff' ? content : redirect} />
+        <Route path="/invite" element={<Invitation onSuccess={signedIn} />} />
+        <Route path="/check-in/:id?" element={user?.role === 'staff' ? content : redirect} />
         <Route path="*" element={redirect} />
       </Routes>
     </Shell>

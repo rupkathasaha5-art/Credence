@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { authRouter } from './auth/router.js'
+import { assignments, invitations } from './staff/router.js'
 import { eventRouter, publicEvents } from './events/router.js'
 import { cloudinaryCovers } from './storage/cloudinary.js'
 import mongoose from 'mongoose'
@@ -34,6 +35,8 @@ export function createApp(config: Config, serveClient = false, covers = cloudina
     next()
   })
   app.use('/api/auth', authRouter(config))
+  app.use('/api/assignments', assignments(config))
+  app.use('/api/invitations', invitations(config))
   app.use('/api/events', eventRouter(config, covers))
   app.use('/api/public/events', publicEvents(covers))
   app.get('/api/health', (_req, res) => {

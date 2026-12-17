@@ -12,6 +12,7 @@ import {
   type ManagedEvent,
 } from '../../shared/events.js'
 import { requireUser } from '../auth/session.js'
+import { manageStaff } from '../staff/router.js'
 import type { Config } from '../config.js'
 import type { CoverStore } from '../storage/cloudinary.js'
 import { Event, type EventRecord } from './model.js'
@@ -109,6 +110,7 @@ export function eventRouter(config: Config, store?: CoverStore) {
     res.locals.event = event
     next()
   })
+  router.use('/:id/staff', manageStaff())
   router.get('/', async (_req, res) => {
     const events = await Event.find({ ownerId: res.locals.user.id }).sort({ startAt: 1 })
     res.json({ events: events.map((event) => managed(event, store)) })

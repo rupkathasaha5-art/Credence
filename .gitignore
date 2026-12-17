@@ -1,0 +1,28 @@
+# Local working instructions and design references
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+*prototype*.htm*
+*Prototype*.htm*
+*PROTOTYPE*.htm*
+/*.html
+/local-references/
+
+# Configuration, secrets and local data
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.local/
+*.log
+
+# Dependencies, build output and test artifacts
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.vite/
+.cache/
+.DS_Store
+Thumbs.db

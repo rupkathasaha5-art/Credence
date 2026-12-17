@@ -1,0 +1,75 @@
+# Credence development plan
+
+SPEC.md defines the product and acceptance requirements. Each milestone is a separately reviewable change. Complete and test one at a time. An unchecked item is pending unless marked in progress.
+
+## Milestones and acceptance
+
+- [x] **M0 · Project setup**. Initialized Git on its default branch and excluded local references and secrets. Configured a locked install, React/Vite/Tailwind, Express, MongoDB, Zod, environment checks, isolated tests, CI and setup docs. Lint, type checks, production build, three API/configuration tests and two Playwright startup checks passed locally. The user supplies the GitHub URL separately.
+- [x] **M1 · Accounts and sessions** (SPEC 1). Organizer signup, shared organizer/staff login, remember me, restored sessions, logout and protected role-specific routes. Duplicate accounts, invalid credentials, role injection, tampered or expired cookies and unauthorized access are rejected. Eight API/configuration tests and ten browser checks passed, including local desktop and mobile reference comparisons. Staff provisioning and event ownership need events in M2–M3.
+- [ ] **M2 · Event builder and lifecycle** (SPEC 4). Save and edit drafts, preview, publish, share and close. Require type, name, details, venue and start time. Support optional capacity and registration settings. Validate signed cover uploads and failures. Only the owner can read drafts or make changes. Closed events reject registrations. Dates and edits retain timestamps.
+- [ ] **M3 · Staff assignments** (SPEC 1, 4, 7). Only the owner invites and removes staff. Test single-use account setup, expiry, assignment lists, another organizer, unassigned staff and immediate revocation. Staff see only their assigned desks.
+- [ ] **M4 · Landing page and event discovery** (SPEC 2, 5). Use the prototype shell, banner and cards for the landing page. Explain registration, entry and verification. Test navigation to public events, sign-in and create event on mobile and desktop. Only published events are discoverable. Shared links show details and current availability without private fields.
+- [ ] **M5 · Public registration and capacity** (SPEC 5, 13). Accept validated student and external registrations. Reject duplicate email per event, invalid input and closed events. Race the final seat. With waitlisting enabled, queue overflow without issuing a ticket, show position and allow authorized promotion only into available seats. Bundle public rollout with M6.
+- [ ] **M6 · QR tickets and delivery** (SPEC 6). Atomically assign one opaque ticket per confirmed registration. Show an actual QR, manual code, attendee and event details. Send the same ticket through Nodemailer, show failures and retry without new tokens. Verify two different registrations produce different codes and no QR includes personal information.
+- [ ] **M7 · On-site check-in** (SPEC 7). Use qr-scanner with camera consent, cleanup and manual fallback. Authorize the owner or assigned staff for that event. Validate correct, missing, wrong-event and used tokens. Race two scanners and assert one recorded arrival. Confirm the desk works on a phone.
+- [ ] **M8 · Dashboard and reports** (SPEC 3, 8). Match overview, management tabs, activity feed, Recharts series and attendee search. Verify owner scope, zero states, participant types, eligibility, registration, arrival and issuance counts with seeded events. Dashboard and reports share a metrics pipeline. Test no-show and duplicate-scan totals.
+- [ ] **M9 · Templates, issuance and delivery** (SPEC 9, 14). Preview the default and customized certificate, validate branding uploads, preserve required fields and embed a verification URL QR via pdf-lib. Issue only after closure to checked-in attendees. Store authenticated PDFs and reusable assets in Cloudinary. Test PDF contents, QR decoding, retries, private access, batch emails and repeat issuance.
+- [ ] **M10 · Certificate verification** (SPEC 10). Support QR links and manual lookup. Verify the event, check-in and issuance together. Test valid, invalid, unknown and revoked codes. Only valid results show recipient name, event and issue details. No email, ticket or private asset URL is public.
+- [ ] **M11 · Feedback and recap** (SPEC 11). Collect event-linked responses, redact identifying data, validate structured Vercel AI SDK themes with Zod, then re-query every cited response. Test repeated themes, missing, invented and cross-event evidence. Show supporting text and IDs. Reject invalid results visibly. Save editable narrative separately from immutable, shared report figures.
+- [ ] **M12 · Offline check-in** (SPEC 12). Queue only when enabled. Persist pending scans per user and event in IndexedDB, display a review queue and replay through the authorized online path. Test disconnection, refresh, lost access, collisions and interrupted sync. Show accepted, rejected and review states without replacing earlier check-ins.
+- [ ] **M13 · Release review** (SPEC 15 and acceptance criteria). Run the full scenario below, keyboard and focus tests, mobile and desktop comparisons for all eight reference screens, contrast and loading, empty, success and error checks. Review secrets, rate limits, HTTPS, deployment configuration and docs. Obtain approval before deploying or provisioning paid resources, then smoke-test authorized environments.
+
+## Architecture and boundaries
+
+- `client/` contains React Router pages, a common shell, CSS design tokens, accessible controls and same-origin Fetch calls. Match the local HTML reference including its 1050px and 720px breakpoints. The landing and signup pages reuse existing components because the reference supplies no separate layouts for them.
+- `shared/` contains Zod request contracts and public response types. `server/` contains Express routes and services by feature. Mongoose owns persistence. Keep email, file delivery, AI, certificate rendering and check-in policy behind focused modules. Use configuration for new event types and registration fields.
+- `tests/` exercises contracts and APIs against disposable MongoDB. `e2e/` exercises the built site with Playwright. External services use fakes or an authorized sandbox. Use a replica set for multi-document transactions.
+
+## Planned data and indexes
+
+| Collection | Key fields and invariants |
+| --- | --- |
+| Users and sessions | Normalized unique email, name, hidden bcrypt hash and organizer or staff role. Never accept a client-supplied role at signup. Session documents store user ID and TTL-indexed expiry. Logout removes the active session. |
+| Events | Owner, unique public slug, type, name, description, venue, UTC start, time zone, capacity, reserved seats, registration settings, status, cover metadata and timestamps. Index owner/status/start and public status/start. |
+| Staff assignments | Unique event/user pair. Pending invitations use an expiring, single-use token digest. |
+| Registrations | Event, normalized attendee email, name, type, optional organization and configured answers, confirmed or waitlisted status, ticket token and delivery state. Unique event/email and partial unique token index. Index event/status/createdAt for the queue. |
+| Check-ins | Event, registration, operator, source and server timestamp. Unique event/registration, plus event/time index. Insert once and handle duplicate key as already used. |
+| Certificates | Unique registration and unique random verification token, event, issue time, template version, revocation status, Cloudinary reference and delivery state. Index event/status. |
+| Templates and assets | Owner, supported text, branding and Cloudinary public ID, resource type, version, format and dimensions as needed. Signed backend uploads only. No file bytes, base64, images, PDFs, GridFS or expiring links in MongoDB. |
+| Feedback and recaps | Unique response ID, event, text and timestamp. Index event/time. One recap per event with validated themes, evidence IDs, editable narrative and revision. |
+| Delivery jobs | Unique type/subject key, attempt count, state and retry time. Retry the same issued item. Keep files and credentials out of jobs. |
+
+Use a conditional seat reservation and registration insert in one transaction. A failed or duplicate registration rolls back the seat. Recheck event status for staff writes, promotions and issuance. Serialize closure against new admissions. Never authorize with a public slug alone.
+
+## HTTP contracts
+
+All routes below use `/api`. Validate path, query and body on the server. Use JSON, except bounded binary uploads and secure downloads. Return a safe error message with a stable code. Use 400 for invalid input, 401 for missing authentication, 403 for denied roles, 404 for unavailable resources, 409 for conflicts and 429 for throttling.
+
+| Scope | Planned requests and results |
+| --- | --- |
+| Public identity | POST /auth/register (name, email, password), POST /auth/login (email, password, rememberMe) return a safe user and HTTP-only JWT cookie. GET /auth/me restores the active user. POST /auth/logout invalidates the session. |
+| Organizer | GET/POST /events, GET/PATCH /events/:id, POST /events/:id/publish or /close return owner-scoped event data. POST /events/:id/cover validates and stores a Cloudinary reference. |
+| Owner and staff | Owner POST/DELETE /events/:id/staff assignments. GET /assignments lists only the signed-in staff member’s events. POST /events/:id/check-ins accepts a code and returns an outcome and minimal attendee data to authorized operators. Offline replay uses the same checks. |
+| Public participation | GET /public/events and /public/events/:slug return safe event details. POST /public/events/:slug/registrations accepts attendee fields and returns confirmation with ticket or waitlist status. Rate-limit delivery retries. |
+| Organizer reporting | GET /dashboard, /events/:id/report and /events/:id/registrations return scoped metrics and paginated rows. POST /events/:id/waitlist/:registrationId/promote returns updated status. |
+| Credentials | Owner preview, issue, retry and revoke via /events/:id/certificates. GET /verify/:code returns a restricted verification result. Use a separate expiring download grant for the recipient. |
+| Feedback | POST /public/events/:slug/feedback records one response. Owner POST /events/:id/themes and GET/PATCH /events/:id/recap return verified evidence and server figures. |
+
+## MongoDB pipelines
+
+1. Start with an indexed event match on owner and optional event ID. Use scoped lookups with grouped registration, check-in, certificate and feedback subpipelines. Avoid multiplying rows across collections. Group confirmed student and external totals with conditional sums, count check-ins once, and project attendance as checked in divided by confirmed times 100 with a zero guard. Reuse this output for reports, dashboard and recap.
+2. Group registrations and check-ins by time bucket in the event time zone for chart series. Sort and limit recent records for activity. Exclude waitlisted participants from attendance denominators.
+3. Match closed, owned events for eligibility. Join confirmed registrations to their matching check-ins and existing certificates. Skip absent or already issued recipients. Recheck uniqueness when writing.
+4. Scope feedback to the event, count with aggregation and send only sanitized text and IDs. Compare the returned evidence set to a fresh event-scoped query before saving or displaying any results.
+
+## Decisions to confirm as work reaches them
+
+- Choose invitation delivery, event time zone defaults, waitlist promotion policy, retention of offline scans and supported certificate branding before their milestones.
+- Choose an SMTP sandbox, AI provider and Cloudinary account before live integration checks. Local tests require no production credentials.
+- The user creates the remote and provides its URL. Keep local setup independent of GitHub availability. Obtain separate explicit approval for each commit and push.
+
+## Review and release evidence
+
+At each feature, run lint, type checks, unit and integration tests, production build and relevant Playwright flows. Review permission failures, leaked secrets, private data and ignored files. Update this checklist and README, report results and unresolved issues, and remind the user to commit and push with a suggested message.
+
+For final acceptance, register a student and an external attendee, inspect both emailed tickets, scan one twice and against another event, and confirm one dashboard arrival. Close the event, verify the issued PDF via its QR and prove the no-show has no certificate. Trace a repeated feedback theme to its source responses, reject an unsupported ID and compare the recap with the dashboard.

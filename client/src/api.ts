@@ -1,0 +1,35 @@
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch('/api' + path, {
+    signal,
+    credentials: 'same-origin',
+    ...(body === undefined
+      ? {}
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+  })
+  if (response.status === 204) return undefined as T
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result) {
+    throw new ApiError(
+      response.status,
+      result?.message ?? 'Service unavailable. Try again shortly.',
+    )
+  }
+  return result
+}
+
+export function errorMessage(error: unknown) {
+  return error instanceof ApiError ? error.message : 'Check your connection and try again.'
+}

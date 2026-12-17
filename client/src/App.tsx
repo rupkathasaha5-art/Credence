@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react'
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import type { Identity, PublicUser } from '../../shared/auth.js'
+import { api, ApiError, errorMessage } from './api.js'
+import { Shell } from './Shell.js'
+import { AccountForm } from './AccountForm.js'
+
+function workspace(user: PublicUser | null) {
+  if (!user) return '/login'
+  return user.role === 'staff' ? '/check-in' : '/dashboard'
+}
+
+function Workspace({
+  user,
+  signOut,
+  busy,
+}: {
+  user: PublicUser
+  signOut: () => void
+  busy: boolean
+}) {
+  const organizer = user.role === 'organizer'
+  return (
+    <>
+      <div className="headrow">
+        <div>
+          <span className="eyebrow">
+            <i className="dot" />
+            {organizer ? 'YOUR EVENT SPACE' : 'STAFF CHECK-IN'}
+          </span>
+          <h1>
+            {organizer ? (
+              <>
+                Welcome, {user.name.split(' ')[0]} <span className="accent">✦</span>
+              </>
+            ) : (
+              'Welcome them in.'
+            )}
+          </h1>
+          <p className="sub">
+            {organizer
+              ? 'A little planning today makes event day feel easy.'
+              : 'Check each valid ticket in once.'}
+          </p>
+        </div>
+        <button className="btn secondary" onClick={signOut} disabled={busy}>
+          {busy ? 'Signing out…' : 'Sign out'}
+        </button>
+      </div>
+      <article className="card">
+        <h3>{organizer ? 'Upcoming events' : 'Assigned events'}</h3>
+        <p className="sub">{organizer ? 'No events yet.' : 'No events assigned yet.'}</p>
+      </article>
+    </>
+  )
+}
+
+export function App() {
+  const navigate = useNavigate()
+  const [user, setUser] = useState<PublicUser | null>()
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, notify] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    api<Identity>('/auth/me', undefined, controller.signal)
+      .then(({ user }) => setUser(user))
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        if (error instanceof ApiError && error.status === 401) setUser(null)
+        else setFailure(errorMessage(error))
+      })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    if (!message) return
+    const timer = window.setTimeout(() => notify(''), 3500)
+    return () => window.clearTimeout(timer)
+  }, [message])
+  function signedIn(identity: PublicUser) {
+    setUser(identity)
+    navigate(workspace(identity), { replace: true })
+    notify('Signed in successfully.')
+  }
+  async function signOut() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api<void>('/auth/logout', {})
+      setUser(null)
+      navigate('/login', { replace: true })
+      notify('You’re signed out.')
+    } catch (error) {
+      notify(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (user === undefined) {
+    return (
+      <main className="grid min-h-screen place-items-center">
+        {failure ? (
+          <article className="card">
+            <p role="alert">{failure}</p>
+            <button className="btn" onClick={() => location.reload()}>
+              Try again
+            </button>
+          </article>
+        ) : (
+          <p role="status">Checking your session…</p>
+        )}
+      </main>
+    )
+  }
+  const redirect = <Navigate replace to={workspace(user)} />
+  const content = user && <Workspace user={user} signOut={signOut} busy={busy} />
+  return (
+    <Shell user={user} notify={notify} message={message} signOut={signOut} busy={busy}>
+      <Routes>
+        <Route
+          path="/login"
+          element={user ? redirect : <AccountForm registering={false} onSuccess={signedIn} />}
+        />
+        <Route
+          path="/register"
+          element={user ? redirect : <AccountForm registering onSuccess={signedIn} />}
+        />
+        <Route path="/dashboard" element={user?.role === 'organizer' ? content : redirect} />
+        <Route path="/check-in" element={user?.role === 'staff' ? content : redirect} />
+        <Route path="*" element={redirect} />
+      </Routes>
+    </Shell>
+  )
+}

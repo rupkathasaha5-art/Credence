@@ -176,6 +176,78 @@ describe('event staff', () => {
   })
 })
 
+describe('public discovery', () => {
+  it('lists published events in order and excludes private fields, drafts and closed events', async () => {
+    const draft = await create()
+    const source = await Event.findById(draft.id).orFail()
+    const documents = Array.from({ length: 15 }, (_, index) => ({
+      ...fields,
+      name: 'Expo [' + index + ']',
+      venue: 'Discovery Hall',
+      ownerId: source.ownerId,
+      slug: 'discovery-' + index,
+      startAt: new Date(Date.UTC(2050, 1, index + 1)),
+      status: index === 13 ? 'draft' : index === 14 ? 'closed' : 'published',
+    }))
+    await Event.insertMany(documents.reverse())
+    const list = await request(app)
+      .get('/api/public/events')
+      .query({ q: 'expo [', type: 'Workshop' })
+      .expect(200)
+    expect(list.body.hasNext).toBe(true)
+    expect(list.body.events).toHaveLength(12)
+    expect(list.body.events[0]).toEqual({
+      ...fields,
+      slug: 'discovery-0',
+      name: 'Expo [0]',
+      venue: 'Discovery Hall',
+      status: 'published',
+      startAt: '2050-02-01T00:00:00.000Z',
+      coverUrl: null,
+    })
+    const end = await request(app).get('/api/public/events?q=Discovery%20Hall&page=2').expect(200)
+    expect(end.body.hasNext).toBe(false)
+    expect(end.body.events.map((event: ManagedEvent) => event.slug)).toEqual(['discovery-12'])
+    await request(app)
+      .get('/api/public/events?type=Seminar&q=Expo')
+      .expect(200, { events: [], hasNext: false })
+    await request(app).get('/api/public/events/discovery-13').expect(404)
+    const closed = await request(app).get('/api/public/events/discovery-14').expect(200)
+    expect(closed.body.event.status).toBe('closed')
+  })
+  it('limits upcoming results and rejects invalid filters', async () => {
+    for (const query of [
+      'page=0',
+      'type=Unknown',
+      'q=a&q=b',
+      'status=draft',
+      'q=' + 'x'.repeat(81),
+    ]) {
+      await request(app)
+        .get('/api/public/events?' + query)
+        .expect(400)
+    }
+    const event = await create()
+    const source = await Event.findById(event.id).orFail()
+    await Event.insertMany(
+      [-1, 1, 2, 3, 4].map((day) => ({
+        ...fields,
+        ownerId: source.ownerId,
+        status: 'published',
+        slug: 'future' + day,
+        name: 'Upcoming test',
+        startAt: new Date(Date.now() + day * 86400000),
+      })),
+    )
+    const result = await request(app).get('/api/public/events?upcoming=yes&q=Upcoming').expect(200)
+    expect(result.body.events.map((row: ManagedEvent) => row.slug)).toEqual([
+      'future1',
+      'future2',
+      'future3',
+    ])
+  })
+})
+
 describe('event lifecycle', () => {
   it('validates the schedule, audience, optional capacity and closed input schema', async () => {
     for (const changes of [

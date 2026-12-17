@@ -4,6 +4,7 @@ import { fileTypeFromBuffer } from 'file-type'
 import mongoose from 'mongoose'
 import {
   eventEdit,
+  discoveryQuery,
   eventFields,
   imageTypes,
   maxCoverBytes,
@@ -64,12 +65,10 @@ function missing(res: Response) {
   res.status(404).json({ code: 'EVENT_NOT_FOUND', message: 'Event unavailable.' })
 }
 function conflict(res: Response) {
-  res
-    .status(409)
-    .json({
-      code: 'EVENT_CONFLICT',
-      message: 'This event changed or is closed. Reload to see its current status.',
-    })
+  res.status(409).json({
+    code: 'EVENT_CONFLICT',
+    message: 'This event changed or is closed. Reload to see its current status.',
+  })
 }
 function invalid(res: Response, message = 'Check the event fields.') {
   res.status(400).json({ code: 'INVALID_EVENT', message })
@@ -77,6 +76,26 @@ function invalid(res: Response, message = 'Check the event fields.') {
 
 export function publicEvents(store?: CoverStore) {
   const router = Router()
+  router.get('/', async (req, res) => {
+    const parsed = discoveryQuery.safeParse(req.query)
+    if (!parsed.success) return invalid(res, 'Check your event search filters.')
+    const { q, type, page = 1, upcoming } = parsed.data
+    const limit = upcoming ? 3 : 12
+    const term = q && new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+    const rows = await Event.find({
+      status: 'published',
+      ...(upcoming && { startAt: { $gte: new Date() } }),
+      ...(type && { type }),
+      ...(term && { $or: [{ name: term }, { venue: term }] }),
+    })
+      .sort({ startAt: 1, _id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit + 1)
+    res.json({
+      events: rows.slice(0, limit).map((row) => details(row, store)),
+      hasNext: rows.length > limit,
+    })
+  })
   router.post('/:slug/registrations', async (req, res) => {
     const event = await Event.findOne({ slug: req.params.slug }).select('status')
     if (!event || event.status === 'draft') return missing(res)
@@ -167,23 +186,19 @@ export function eventRouter(config: Config, store?: CoverStore) {
         return invalid(res, 'Choose a JPEG, PNG or WebP image up to 5 MB.')
       }
       if (!store) {
-        res
-          .status(503)
-          .json({
-            code: 'STORAGE_UNAVAILABLE',
-            message: 'Cloudinary is not configured. Remove the cover to continue.',
-          })
+        res.status(503).json({
+          code: 'STORAGE_UNAVAILABLE',
+          message: 'Cloudinary is not configured. Remove the cover to continue.',
+        })
         return
       }
       const previous = event.cover?.publicId
       const uploaded = await store.upload(event._id.toString(), req.body).catch(() => null)
       if (!uploaded) {
-        res
-          .status(502)
-          .json({
-            code: 'UPLOAD_FAILED',
-            message: 'Cover upload failed. Retry or remove the cover.',
-          })
+        res.status(502).json({
+          code: 'UPLOAD_FAILED',
+          message: 'Cover upload failed. Retry or remove the cover.',
+        })
         return
       }
       const cleanUp = (publicId: string) =>

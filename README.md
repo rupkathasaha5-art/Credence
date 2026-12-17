@@ -2,6 +2,14 @@
 
 Credence is a college event registration, check-in and certificate verification platform in development. See [PLAN.md](PLAN.md) for milestone status, planned data models, API boundaries and release scenarios. [SPEC.md](SPEC.md) contains the product requirements.
 
+## Finding events
+
+The home page at `/` introduces Credence and shows up to three upcoming published events. Choose **Explore events** to browse the directory at `/events` without signing in. Search by event name or venue, filter by event type, and share the resulting URL. The list is ordered by start time. **Create event** opens the builder for an organizer and takes guests through account creation first.
+
+The public API at `GET /api/public/events` accepts optional `q` (literal search, up to 80 characters), `type`, and `page` (starting at 1). It returns `events` and `hasNext` with 12 events per page. The home page uses `upcoming=yes` to request three future events. The server sends only public event fields.
+
+Drafts are private. Closed events disappear from discovery, but their shared URLs at `/events/:slug` continue to show the closure notice. Published pages show the configured capacity and audience. Participant registration is unavailable in this milestone.
+
 ## Accounts
 
 Open `/register` to create an organizer account or `/login` to sign in. Organizers and staff share the login form. Staff join through an invitation. Email password reset is unavailable.

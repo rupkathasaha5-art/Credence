@@ -1,0 +1,223 @@
+.home-brand {
+  text-decoration: none;
+  color: inherit;
+}
+.crumb a {
+  color: var(--coral-dark);
+}
+.discovery .sub,
+.discovery-list small,
+.discovery .btn.ghost {
+  color: #63596d;
+}
+.welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  align-items: center;
+  gap: 22px;
+  padding: clamp(24px, 3.6vw, 46px);
+}
+.welcome h1 {
+  max-width: 440px;
+  text-wrap: balance;
+}
+.welcome h1 span {
+  color: var(--coral-dark);
+}
+.welcome .sub {
+  max-width: 460px;
+}
+.welcome-actions,
+.search-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 22px;
+}
+.welcome-actions .btn.ghost {
+  border-color: #d8c6d4;
+  color: var(--ink);
+}
+.ticket-art {
+  height: 174px;
+  width: 220px;
+  justify-self: center;
+}
+.ticket-front,
+.ticket-back {
+  position: absolute;
+  inset: 16px 21px 12px 12px;
+  border-radius: 21px;
+  border: 2px solid white;
+  box-shadow:
+    0 5px 0 #c5ade2,
+    0 16px 32px #55316725;
+  transform: rotate(10deg);
+  background: linear-gradient(145deg, #fff8ff, #c3a4ff);
+}
+.ticket-front {
+  background: linear-gradient(145deg, #fff7ed, #ffbbad);
+  box-shadow:
+    0 5px 0 #e29887,
+    0 16px 32px #55316725;
+  transform: rotate(-9deg);
+  padding: 13px 16px;
+}
+.ticket-front span {
+  color: var(--coral-dark);
+  font-size: 17px;
+}
+.ticket-front b {
+  color: var(--ink);
+  letter-spacing: -0.6px;
+}
+.ticket-front div {
+  font-size: 24px;
+  text-align: center;
+  padding: 9px 0;
+  border-bottom: 2px dashed #bd796f;
+}
+.ticket-front i {
+  display: block;
+  height: 17px;
+  width: 112px;
+  margin-top: 10px;
+  background: repeating-linear-gradient(
+    90deg,
+    #573c51 0 2px,
+    transparent 2px 4px,
+    #573c51 4px 5px,
+    transparent 5px 8px
+  );
+}
+.ticket-seal {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  background: var(--coral);
+  border: 4px solid #fff0ea;
+  border-radius: 50%;
+  box-shadow:
+    0 4px 0 #c65040,
+    0 7px 14px #40234420;
+  font-size: 30px;
+  font-weight: 800;
+  transform: rotate(9deg);
+}
+#how-it-works {
+  margin: 26px 0 20px;
+  scroll-margin: 20px;
+}
+#how-title {
+  margin-bottom: 14px;
+}
+.feature-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+.feature-steps .avatar {
+  margin-bottom: 13px;
+  font-size: 18px;
+}
+.feature-steps .card:nth-child(2) .avatar {
+  background: var(--lav);
+}
+.feature-steps .card:nth-child(3) .avatar {
+  background: #e6f5e9;
+  color: #336746;
+}
+.feature-steps p {
+  font-size: 13px;
+}
+.upcoming .section-head {
+  gap: 10px;
+}
+.upcoming h2 {
+  margin: 0;
+}
+.upcoming .btn {
+  white-space: nowrap;
+}
+.search-events {
+  margin-top: 0;
+  align-items: flex-end;
+}
+.search-events .field {
+  flex: 1 1 140px;
+}
+.search-events .field:first-child {
+  flex: 2 1 220px;
+}
+.discovery-list .event-row strong {
+  font-size: 14px;
+}
+.discovery-list .event-row small {
+  font-size: 12px;
+}
+.discovery-list .event-row:nth-child(3n + 2) .date-tile {
+  background: #fff1e9;
+  color: #9b4730;
+}
+@media (max-width: 1050px) {
+  .welcome {
+    grid-template-columns: 1fr 160px;
+    gap: 8px;
+  }
+  .ticket-art {
+    transform: scale(0.72);
+  }
+  .feature-steps {
+    gap: 10px;
+  }
+  .feature-steps .card {
+    padding: 16px;
+  }
+}
+@media (max-width: 720px) {
+  .welcome {
+    display: block;
+    padding: 20px;
+  }
+  .ticket-art {
+    display: none;
+  }
+  .feature-steps {
+    grid-template-columns: 1fr;
+  }
+  .feature-steps .card {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    column-gap: 12px;
+  }
+  .feature-steps .avatar {
+    grid-row: span 2;
+  }
+  .welcome-actions {
+    gap: 10px;
+  }
+  .welcome-actions .btn {
+    font-size: 13px;
+    padding: 11px 12px;
+    flex: 1 0 auto;
+    text-align: center;
+  }
+  .welcome-actions .btn:first-child {
+    flex-basis: 100%;
+  }
+  .discovery-list .event-row > .pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .search-events .field {
+    flex-basis: 100%;
+  }
+  .upcoming h2 {
+    font-size: 19px;
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { PublicUser } from '../../shared/auth.js'
 
 export function Brand() {
@@ -37,14 +37,31 @@ type Props = {
 
 export function Shell({ user, message, notify, signOut, busy, children }: Props) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const active = pages.find(([, , path]) => path === pathname || pathname.startsWith(path + '/'))
+  const { pathname, hash } = useLocation()
+  const browsing =
+    pathname === '/' || (pathname.startsWith('/events') && pathname !== '/events/new')
+  const menu: readonly (readonly [string, string, string])[] =
+    browsing && !user
+      ? [
+          ['⌂', 'Home', '/'],
+          ['◉', 'Explore events', '/events'],
+          ['＋', 'Create event', '/events/new'],
+          ['↪', 'Sign in', '/login'],
+        ]
+      : pages
+  const active = menu.find(([, , path]) => path === pathname || pathname.startsWith(path + '/'))
   const title =
-    pathname === '/register'
-      ? 'Create an account'
-      : pathname.endsWith('/edit')
-        ? 'Edit event'
-        : (active?.[1] ?? 'Credence')
+    pathname === '/'
+      ? 'Home'
+      : pathname === '/events'
+        ? 'Explore events'
+        : browsing
+          ? 'Public event'
+          : pathname === '/register'
+            ? 'Create an account'
+            : pathname.endsWith('/edit')
+              ? 'Edit event'
+              : (active?.[1] ?? 'Credence')
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -69,8 +86,10 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
   }, [open])
   useEffect(() => {
     document.title = title + ' · Credence'
-    window.scrollTo(0, 0)
-  }, [title])
+    if (pathname === '/' && hash === '#how-it-works')
+      document.getElementById('how-it-works')?.focus()
+    else window.scrollTo(0, 0)
+  }, [title, pathname, hash])
   const name = user?.name ?? 'Guest'
   const initials = user
     ? name
@@ -88,14 +107,14 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
   function go(path: string) {
     if (open) closeMenu()
     if (path === '/login' && user) return signOut()
-    if (!user && ['/dashboard', '/events/new', '/manage', '/check-in'].includes(path)) {
-      navigate(path === '/events/new' ? '/register' : '/login')
+    if (!user && path === '/events/new') navigate('/register', { state: { createEvent: true } })
+    else if (!user && ['/dashboard', '/manage', '/check-in'].includes(path)) {
+      navigate('/login')
       notify('Sign in to access your workspace.')
     } else if (['/login', '/dashboard', '/check-in', '/events/new', '/manage'].includes(path)) {
       navigate(path)
-    } else if (path === '/events') {
-      if (user?.role === 'organizer') navigate('/manage')
-      notify('Open a published event using its public link.')
+    } else if (path === '/' || path === '/events') {
+      navigate(path)
     } else if (path === '/ticket') {
       notify('Your ticket is available after event registration.')
     } else {
@@ -116,11 +135,20 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
         ref={side}
         inert={mobile && !open}
       >
-        <Brand />
+        <Link
+          className="home-brand"
+          to="/"
+          aria-label="Credence home"
+          onClick={() => {
+            if (open) closeMenu()
+          }}
+        >
+          <Brand />
+        </Link>
         <div>
           <div className="nav-label">Workspace</div>
           <nav className="nav" aria-label="Workspace">
-            {pages
+            {menu
               .filter(
                 ([, , path]) => user?.role !== 'staff' || ['/check-in', '/login'].includes(path),
               )
@@ -148,9 +176,7 @@ export function Shell({ user, message, notify, signOut, busy, children }: Props)
             <button
               onClick={() => {
                 if (open) closeMenu()
-                notify(
-                  'Register for an event, show your ticket at check-in, then verify your certificate using its QR code.',
-                )
+                navigate('/#how-it-works')
               }}
             >
               See how it works ↗

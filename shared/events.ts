@@ -12,24 +12,41 @@ export const eventFields = z.strictObject({
   venue: z.string().trim().min(1, 'Enter the venue.').max(180),
   description: z.string().trim().min(1, 'Describe your event.').max(3000),
   startAt: z.iso.datetime(),
-  timeZone: z.string().max(64).refine(value => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value })
-      return true
-    } catch {
-      return false
-    }
-  }, 'Invalid event time zone.'),
+  timeZone: z
+    .string()
+    .max(64)
+    .refine((value) => {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: value })
+        return true
+      } catch {
+        return false
+      }
+    }, 'Invalid event time zone.'),
   capacity: z.number().int().positive().max(1_000_000).nullable(),
-  audience: z.array(z.enum(audiences)).min(1, 'Choose who can register.').max(2)
-    .refine(values => new Set(values).size === values.length, 'Duplicate participant type.'),
+  audience: z
+    .array(z.enum(audiences))
+    .min(1, 'Choose who can register.')
+    .max(2)
+    .refine((values) => new Set(values).size === values.length, 'Duplicate participant type.'),
 })
 export const revision = z.strictObject({ revision: z.number().int().nonnegative() })
 export const eventEdit = eventFields.extend(revision.shape)
+export const discoveryQuery = z.strictObject({
+  q: z.string().trim().max(80).optional(),
+  type: z.enum(types).optional(),
+  page: z
+    .string()
+    .regex(/^[1-9]\d{0,3}$/)
+    .transform(Number)
+    .optional(),
+  upcoming: z.literal('yes').optional(),
+})
+export type PublicListing = { events: EventDetails[]; hasNext: boolean }
 export type EventFields = z.infer<typeof eventFields>
 export type EventDetails = EventFields & {
   slug: string
-  status: typeof statuses[number]
+  status: (typeof statuses)[number]
   coverUrl: string | null
 }
 export type ManagedEvent = EventDetails & {

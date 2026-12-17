@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Identity, PublicUser } from '../../shared/auth.js'
 import { api, ApiError, errorMessage } from './api.js'
 import { Shell } from './Shell.js'
 import { AccountForm } from './AccountForm.js'
 import { EventBuilder } from './events/EventBuilder.js'
+import { Home, Discover } from './events/Discover.js'
 import { StaffDesks, Invitation } from './staff/Staff.js'
 import { EventList, ManageEvent, PublicEvent } from './events/EventPages.js'
 
@@ -64,6 +65,7 @@ function Workspace({
 
 export function App() {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [user, setUser] = useState<PublicUser | null>()
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,9 +86,12 @@ export function App() {
     const timer = window.setTimeout(() => notify(''), 3500)
     return () => window.clearTimeout(timer)
   }, [message])
+  function destination(identity: PublicUser | null) {
+    return identity?.role === 'organizer' && state?.createEvent ? '/events/new' : workspace(identity)
+  }
   function signedIn(identity: PublicUser) {
     setUser(identity)
-    navigate(workspace(identity), { replace: true })
+    navigate(destination(identity), { replace: true })
     notify('Signed in successfully.')
   }
   async function signOut() {
@@ -119,12 +124,14 @@ export function App() {
       </main>
     )
   }
-  const redirect = <Navigate replace to={workspace(user)} />
+  const redirect = <Navigate replace to={destination(user)} />
   const organizer = user?.role === 'organizer'
   const content = user && <Workspace user={user} signOut={signOut} busy={busy} />
   return (
     <Shell user={user} notify={notify} message={message} signOut={signOut} busy={busy}>
       <Routes>
+        <Route path="/" element={<Home user={user} />} />
+        <Route path="/events" element={<Discover />} />
         <Route
           path="/login"
           element={user ? redirect : <AccountForm registering={false} onSuccess={signedIn} />}

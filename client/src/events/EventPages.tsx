@@ -18,7 +18,7 @@ function Status({ status }: Pick<EventDetails, 'status'>) {
   )
 }
 
-function schedule(event: EventDetails) {
+export function schedule(event: EventDetails) {
   return (
     eventDate(event, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) +
     ' · ' +
@@ -279,7 +279,7 @@ export function PublicEvent({ organizer }: { organizer: boolean }) {
         <>
           <div className="headrow">
             <div className="crumb">
-              Public event <span>/</span> {event.name}
+              <Link to="/events">Explore events</Link> <span>/</span> {event.name}
             </div>
             {organizer && (
               <Link className="btn ghost small" to="/manage">

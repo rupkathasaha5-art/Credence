@@ -127,11 +127,43 @@ test('participants register, join the waitlist and see a promotion', async ({ pa
     await page.getByRole('button', { name: 'Attendees' }).click()
     await expect(page.getByRole('row', { name: /Alex Student/ })).toContainText('Eligible')
     await expect(page.getByRole('row', { name: /External Guest/ })).toContainText('Not eligible')
+    await page.locator('.tabs').getByText('Overview').click()
+    await page.getByRole('button', { name: 'Manage certificates' }).click()
+    await expect(page.locator('.staff-row').filter({ hasText: 'Alex Student' })).toContainText(
+      'Ready to issue',
+    )
+    await expect(page.locator('.staff-row').filter({ hasText: 'External Guest' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Issue certificates' })).toBeDisabled()
   } finally {
     await guest.close()
   }
 })
 
+test('owner customizes and previews the certificate before closure', async ({ page }, info) => {
+  await signUp(page)
+  await fillDetails(page)
+  await page.getByRole('button', { name: /Publish event/ }).click()
+  await page.getByRole('button', { name: 'Certificate template' }).click()
+  await expect(page.getByLabel('Sample certificate PDF')).toBeVisible()
+  await page.getByLabel('Certificate title').fill('Certificate of Excellence')
+  await page.getByLabel('Issuer', { exact: true }).fill('Design Club')
+  await page.getByLabel('Accent').selectOption('coral')
+  await page.getByRole('button', { name: 'Save & preview' }).click()
+  await expect(page.getByText(/Template saved/)).toBeVisible()
+  await expect(page.getByLabel('Sample certificate PDF')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Issue certificates/ })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    page.viewportSize()?.width,
+  )
+  await page
+    .locator('article')
+    .filter({ has: page.getByLabel('Certificate title') })
+    .first()
+    .screenshot({ path: info.outputPath('certificate-editor.png') })
+  await page.reload()
+  await page.getByRole('button', { name: 'Certificate template' }).click()
+  await expect(page.getByLabel('Certificate title')).toHaveValue('Certificate of Excellence')
+})
 test('staff accept once and lose desk access when removed', async ({ page, browser }) => {
   await signUp(page)
   await fillDetails(page)

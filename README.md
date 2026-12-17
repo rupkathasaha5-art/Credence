@@ -14,9 +14,22 @@ The following endpoints require an organizer session. The server scopes every re
 
 The shared MongoDB pipeline in `server/reports/metrics.ts` matches owned events before joining grouped records. Registration totals count confirmed seats, including promotions at the time of confirmation. Waitlisted people are excluded. Attendance is the number of arrivals divided by confirmed registrations, rounded to one decimal percent with a zero guard. The dashboard uses combined counts across events. Weekly charts start on Monday in each event’s time zone. Event charts show hours with activity on the scheduled date, while the summary cards cover the event’s entire history.
 
-The **Feedback & recap** tab uses those same figures. Reporting reads existing certificate records with an issue date and feedback response counts. Certificate generation, feedback collection and AI summaries remain scheduled for later milestones.
+The **Feedback & recap** tab uses those same figures. Reporting reads existing certificate records with an issue date and feedback response counts. Feedback collection and AI summaries remain scheduled for later milestones.
 
 Credence is a college event registration, check-in and certificate verification platform in development. See [PLAN.md](PLAN.md) for milestone status, planned data models, API boundaries and release scenarios. [SPEC.md](SPEC.md) contains the product requirements.
+
+## Certificates
+
+In **Event management**, select an event and open **Certificate template**. The default PDF is available immediately. Change the title, issuer, recognition text, accent and optional logo, then choose **Save & preview**. Each event keeps its own template. The preview uses a sample name and a non-issued code. **Restore defaults** takes effect when saved. The PDF always includes the attendee name, event name, type, date, local time, venue, issue date and verification QR. The renderer supports standard Western text and embeds Noto fonts for Bengali and Devanagari. Unsupported characters produce a visible failure.
+
+After closing the event, open **Manage certificates**. Review the eligible attendees and confirm issuance. The server joins confirmed registrations to check-ins for this event only. It processes up to ten recipients per request, two at a time. Keep the tab open for the full batch. If interrupted, reopen the panel and retry. An abandoned processing claim becomes retryable after three minutes.
+
+- Set `APP_ORIGIN` to the public site before issuing. The QR encodes `APP_ORIGIN/verify/<code>`. The public verification page is scheduled for M10.
+- Configure Cloudinary as described below. Logos must be PNG or JPEG, up to 2 MB and 16 megapixels. The server decodes, resizes and re-encodes them as PNG. Logos and PDFs use authenticated raw Cloudinary storage. MongoDB keeps template text, revisions, asset IDs and issuance metadata. The local preview can render sample PDFs without cloud credentials.
+- With SMTP configured, each attendee receives their own PDF attachment. Without SMTP, owners can issue PDFs and send them later. Retry reuses the stored PDF. A unique registration index prevents duplicate issuance, and successful deliveries are skipped. If SMTP accepts a message immediately before an interruption, a retry can deliver another copy.
+- The owner can download issued PDFs from the panel. Changing the template affects future issuance only. Existing files and codes remain unchanged.
+
+Owner-only routes are under `/api/events/:id/certificates`. GET the base route for the template and eligible recipients. GET `/preview` for the sample PDF. POST `/template` for text and color changes, or POST `/logo` with the current revision in `If-Match`. POST `/issue` with the template revision and optional pagination cursor `after` or an individual `registrationId`. GET `/:registrationId/download` for an issued PDF. The server checks ownership, event closure and attendance again before download.
 
 ## Finding events
 
@@ -139,7 +152,7 @@ Playwright compares sign-in and event builder layouts and computed styles agains
 ## Modules and integrations
 
 - `client/src` contains the React application. `server` contains the Express API, configuration and MongoDB startup. The client uses same-origin API requests.
-- The following integration settings are reserved for later milestones. No external providers are called during local checks.
-- Reusable template assets and certificate PDFs will use Cloudinary with separate access controls. MongoDB will store references and metadata only.
+- Local tests use isolated storage and mail substitutes.
+- Certificate assets use private Cloudinary storage. Only the backend resolves signed asset URLs.
 - Use sandbox SMTP credentials from Ethereal or an equivalent service in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`. Use a plain email address for `MAIL_FROM`. Nodemailer uses implicit TLS on port 465 and requires STARTTLS on other ports (default 587). Restart the server after changing settings. The disposable local preview skips live email.
 - Configure `AI_MODEL` and `AI_API_KEY` when the feedback provider is selected. Only anonymized responses and response IDs go to the model. Metrics come from MongoDB aggregation.

@@ -12,11 +12,25 @@ import type { Config } from '../server/config.js'
 import { Event } from '../server/events/model.js'
 import { Registration } from '../server/registrations/model.js'
 import { CheckIn } from '../server/checkin/model.js'
+import { Certificate, CertificateTemplate } from '../server/certificates/model.js'
+import { defaults } from '../shared/certificates.js'
+import { createCanvas } from '@napi-rs/canvas'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
 
 const mail = vi.fn<Mailer>(async () => undefined)
+const files = new Map<string, Buffer>()
+const assets = {
+  put: vi.fn(async (id: string, bytes: Buffer) => {
+    files.set(id, bytes)
+  }),
+  read: async (id: string) => files.get(id)!,
+  remove: async (id: string) => {
+    files.delete(id)
+  },
+}
 const jsQR: typeof import('jsqr').default = createRequire(import.meta.url)('jsqr')
 const origin = 'http://localhost:5173'
 const fields = {
@@ -71,8 +85,10 @@ beforeAll(async () => {
     Assignment.init(),
     Registration.init(),
     CheckIn.init(),
+    Certificate.init(),
+    CertificateTemplate.init(),
   ])
-  app = createApp(config, false, store, mail)
+  app = createApp(config, false, store, mail, assets)
   owner = await account('owner')
   other = await account('other')
   staff = await account('crew')
@@ -446,6 +462,168 @@ describe('public registration', () => {
     await check(b.statusKey).expect(200, { status: 'waitlisted', position: 1 })
     await check('0'.repeat(64)).expect(404)
     expect(await Registration.countDocuments({ eventId: event.id, status: 'confirmed' })).toBe(2)
+  })
+})
+
+describe('private certificates', () => {
+  async function setup() {
+    const event = await create()
+    await post('/' + event.id + '/publish')
+      .send({ revision: 0 })
+      .expect(200)
+    const path = '/' + event.id + '/certificates'
+    const people = await Registration.insertMany(
+      ['Ada Student', 'Guest Two', 'Absent Guest'].map((name, i) => ({
+        eventId: event.id,
+        name,
+        email: 'person' + i + '@example.org',
+        type: 'student',
+        status: 'confirmed',
+        sequence: i + 1,
+        confirmedAt: new Date(),
+      })),
+    )
+    await CheckIn.insertMany(
+      people
+        .slice(0, 2)
+        .map((person) => ({
+          registrationId: person._id,
+          eventId: event.id,
+          operatorId: new mongoose.Types.ObjectId(),
+          source: 'manual',
+        })),
+    )
+    const get = (suffix = '', cookie = owner) =>
+      request(app)
+        .get('/api/events' + path + suffix)
+        .set('Cookie', cookie)
+    const close = () =>
+      post('/' + event.id + '/close')
+        .send({ revision: 1 })
+        .expect(200)
+    return { event, path, people, get, close }
+  }
+  it('previews branded PDFs, validates uploads and scopes batch issuance to closed, attended registrations', async () => {
+    const { event, path, people, get, close } = await setup()
+    const first = people[0]!,
+      absent = people[2]!
+    await get('', other).expect(404)
+    await get('/preview', staff).expect(403)
+    await post(path + '/issue', other)
+      .send({ revision: 0 })
+      .expect(404)
+    await post(path + '/issue', staff)
+      .send({ revision: 0 })
+      .expect(403)
+    await post(path + '/issue')
+      .send({ revision: 0 })
+      .expect(409)
+    await get('/preview').expect(200).expect('Content-Type', /pdf/)
+    expect(await Certificate.countDocuments({ eventId: event.id })).toBe(0)
+    await post(path + '/template')
+      .send({ ...defaults, revision: 0, code: 'override' })
+      .expect(400)
+    await post(path + '/template')
+      .send({
+        ...defaults,
+        revision: 0,
+        title: 'Design Fellow',
+        issuer: 'Campus Studio',
+        accent: 'forest',
+      })
+      .expect(200)
+    await post(path + '/template')
+      .send({ ...defaults, revision: 0 })
+      .expect(409)
+    const upload = (buf: Buffer) =>
+      post(path + '/logo')
+        .set('If-Match', '"1"')
+        .set('Content-Type', 'image/png')
+        .send(buf)
+    await upload(Buffer.from('bad')).expect(400)
+    await upload(png).expect(200)
+    await close()
+    await post(path + '/issue')
+      .send({ revision: 1 })
+      .expect(409)
+    await post(path + '/issue')
+      .send({ revision: 2, registrationId: absent.id })
+      .expect(404)
+    mail.mockClear()
+    const run = () =>
+      post(path + '/issue')
+        .send({ revision: 2 })
+        .expect(200)
+    await Promise.all([run(), run()])
+    await run()
+    expect(mail).toHaveBeenCalledTimes(2)
+    expect(mail.mock.calls.map(([msg]) => msg.to).sort()).toEqual(
+      people.slice(0, 2).map((p) => p.email),
+    )
+    const cert = await Certificate.findOne({ registrationId: first._id }).orFail()
+    expect(cert.state).toBe('sent')
+    expect(cert.templateRevision).toBe(2)
+    expect(await Certificate.countDocuments({ eventId: event.id })).toBe(2)
+    const download = '/' + first.id + '/download'
+    await get(download, other).expect(404)
+    await get(download, staff).expect(403)
+    await get('/' + absent.id + '/download').expect(404)
+    const bytes = (await get(download).expect(200)).body
+    expect(bytes).toEqual(files.get(cert.publicId!))
+    expect(bytes).toEqual(
+      mail.mock.calls.find(([msg]) => msg.to === first.email)![0].attachments[0]!.content,
+    )
+    const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
+    const doc = await loading.promise
+    const page = await doc.getPage(1)
+    const text = (await page.getTextContent()).items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join(' ')
+    for (const item of [
+      'Campus Studio',
+      'Design Fellow',
+      first.name,
+      fields.name,
+      fields.venue,
+      cert.code,
+      'ISSUE DATE',
+      'May 5, 2030',
+    ])
+      expect(text).toContain(item)
+    const viewport = page.getViewport({ scale: 2 })
+    const canvas = createCanvas(viewport.width, viewport.height)
+    await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    expect(jsQR(pixels.data, canvas.width, canvas.height)?.data).toBe(
+      origin + '/verify/' + cert.code,
+    )
+    await loading.destroy()
+    expect(JSON.stringify(cert)).not.toContain(bytes.toString('base64'))
+    expect(JSON.stringify(await CertificateTemplate.findOne({ eventId: event.id }))).not.toContain(
+      'data:',
+    )
+  }, 20000)
+  it('retries failed uploads and failed mail without replacing issued files', async () => {
+    const { path, people, close, get } = await setup()
+    await close()
+    const id = people[0]!.id
+    const run = () =>
+      post(path + '/issue')
+        .send({ revision: 0, registrationId: id })
+        .expect(200)
+    const state = async () =>
+      (await get().expect(200)).body.recipients.find((row: { id: string }) => row.id === id)
+    assets.put.mockClear().mockRejectedValueOnce(new Error('Storage down'))
+    mail.mockClear().mockRejectedValueOnce(new Error('SMTP down'))
+    await run()
+    expect(await state()).toMatchObject({ state: 'generation-failed', issued: false })
+    expect(mail).not.toHaveBeenCalled()
+    await run()
+    expect(await state()).toMatchObject({ state: 'email-failed', issued: true })
+    await run()
+    expect(await state()).toMatchObject({ state: 'sent', issued: true })
+    expect(assets.put).toHaveBeenCalledTimes(2)
+    expect(mail.mock.calls[0]).toEqual(mail.mock.calls[1])
   })
 })
 

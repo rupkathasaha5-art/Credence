@@ -19,6 +19,8 @@ import { registrations, waitlist, availability } from '../registrations/router.j
 import type { Config } from '../config.js'
 import type { CoverStore } from '../storage/cloudinary.js'
 import { Event, type EventRecord } from './model.js'
+import { certificates } from '../certificates/router.js'
+import type { CertificateStore } from '../storage/certificates.js'
 import { eventReport, roster } from '../reports/router.js'
 
 declare module 'express-serve-static-core' {
@@ -113,7 +115,12 @@ export function publicEvents(store?: CoverStore, mailer?: Mailer) {
   return router
 }
 
-export function eventRouter(config: Config, store?: CoverStore, mailer?: Mailer) {
+export function eventRouter(
+  config: Config,
+  store?: CoverStore,
+  mailer?: Mailer,
+  files?: CertificateStore,
+) {
   const router = Router()
   router.use(requireUser(config, 'organizer'))
   router.param('id', async (_req, res, next, id: string) => {
@@ -124,6 +131,7 @@ export function eventRouter(config: Config, store?: CoverStore, mailer?: Mailer)
     next()
   })
   router.use('/:id/staff', manageStaff())
+  router.use('/:id/certificates', certificates(config.APP_ORIGIN, files, mailer))
   router.get('/:id/report', eventReport)
   router.get('/:id/registrations', roster)
   router.use('/:id/waitlist', waitlist(mailer))

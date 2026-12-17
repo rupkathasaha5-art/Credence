@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { CheckIn } from './checkin/model.js'
+import { Certificate, CertificateTemplate } from './certificates/model.js'
 import mongoose from 'mongoose'
 import { createApp } from './app.js'
 import { Session, User } from './auth/models.js'
@@ -17,6 +18,8 @@ export async function start(config: Config, serveClient: boolean) {
     Assignment.init(),
     Registration.init(),
     CheckIn.init(),
+    Certificate.init(),
+    CertificateTemplate.init(),
   ])
   const server = createApp(config, serveClient).listen(
     config.PORT,

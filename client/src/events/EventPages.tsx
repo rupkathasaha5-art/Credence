@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { EventDetails, ManagedEvent } from '../../../shared/events.js'
 import { api, ApiError, errorMessage } from '../api.js'
 import { StaffPanel } from '../staff/Staff.js'
+import { Certificates } from '../certificates/Certificates.js'
 import { RegistrationForm, Waitlist } from './Registration.js'
 import {
   audienceNames,
@@ -151,6 +152,7 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
           </div>
         }
       >
+        <Certificates id={event.id} closed={closed} onIssue={() => refreshReport((n) => n + 1)} />
         <div className="layout-two">
           <article className="card">
             <div className="section-head">

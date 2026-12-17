@@ -8,6 +8,7 @@ import { authRouter } from './auth/router.js'
 import { assignments, invitations } from './staff/router.js'
 import { eventRouter, publicEvents } from './events/router.js'
 import { cloudinaryCovers } from './storage/cloudinary.js'
+import { cloudinaryCertificates } from './storage/certificates.js'
 import mongoose from 'mongoose'
 import { resolve } from 'node:path'
 import type { Config } from './config.js'
@@ -19,6 +20,7 @@ export function createApp(
   serveClient = false,
   covers = cloudinaryCovers(config),
   mailer = ticketMailer(config),
+  files = cloudinaryCertificates(config),
 ) {
   const app = express()
   app.disable('x-powered-by')
@@ -50,7 +52,7 @@ export function createApp(
   app.use('/api/check-in', checkIns(config))
   app.use('/api/assignments', assignments(config))
   app.use('/api/invitations', invitations(config))
-  app.use('/api/events', eventRouter(config, covers, mailer))
+  app.use('/api/events', eventRouter(config, covers, mailer, files))
   app.use('/api/public/events', publicEvents(covers, mailer))
   app.get('/api/health', (_req, res) => {
     const ready = mongoose.connection.readyState === 1

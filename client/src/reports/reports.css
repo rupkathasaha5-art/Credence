@@ -249,3 +249,19 @@
     flex-wrap: wrap;
   }
 }
+
+.feedback-panel summary {
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.5;
+  list-style: none;
+}
+.feedback-panel summary:hover b {
+  text-decoration: underline;
+}
+.feedback-panel details p {
+  margin-top: 8px;
+}
+.feedback-panel details {
+  min-width: 0;
+}

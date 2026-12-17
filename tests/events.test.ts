@@ -20,6 +20,9 @@ import { Assignment } from '../server/staff/model.js'
 import { maxCoverBytes, type ManagedEvent } from '../shared/events.js'
 import type { Cover, CoverStore } from '../server/storage/cloudinary.js'
 
+import type { Analyze } from '../server/feedback/analysis.js'
+import { Feedback, Recap } from '../server/feedback/model.js'
+const analyze = vi.fn<Analyze>()
 const mail = vi.fn<Mailer>(async () => undefined)
 const files = new Map<string, Buffer>()
 const assets = {
@@ -79,6 +82,8 @@ beforeAll(async () => {
   }
   await mongoose.connect(config.MONGODB_URI)
   await Promise.all([
+    Feedback.init(),
+    Recap.init(),
     User.init(),
     Session.init(),
     Event.init(),
@@ -88,7 +93,7 @@ beforeAll(async () => {
     Certificate.init(),
     CertificateTemplate.init(),
   ])
-  app = createApp(config, false, store, mail, assets)
+  app = createApp(config, false, store, mail, assets, analyze)
   owner = await account('owner')
   other = await account('other')
   staff = await account('crew')
@@ -1028,5 +1033,120 @@ describe('cover images', () => {
     const saved = await Event.findById(draft.id).orFail()
     expect(saved.cover).toBeUndefined()
     expect(saved.name).toBe('Other edit')
+  })
+})
+
+describe('feedback and recap', () => {
+  async function setup() {
+    const event = await create()
+    const path = '/' + event.id
+    const feedback = (text: string) =>
+      request(app)
+        .post('/api/public/events/' + event.slug + '/feedback')
+        .set('Origin', origin)
+        .send({ text })
+    await feedback('Hidden draft').expect(404)
+    await post(path + '/publish')
+      .send({ revision: 0 })
+      .expect(200)
+    await post(path + '/close')
+      .send({ revision: 1 })
+      .expect(200)
+    const recap = '/api/events' + path + '/recap'
+    const generate = (revision = 0) => post(path + '/themes').send({ revision })
+    const edit = (body: object) =>
+      request(app).patch(recap).set('Cookie', owner).set('Origin', origin).send(body)
+    return { event, path, feedback, recap, generate, edit }
+  }
+  it('redacts identifiers and links repeated evidence to editable prose with live report totals', async () => {
+    const { event, path, feedback, recap, generate, edit } = await setup()
+    await generate().expect(409)
+    await Registration.create({
+      eventId: event.id,
+      name: 'Ada Lovelace',
+      email: 'ada@example.org',
+      status: 'confirmed',
+      type: 'student',
+      sequence: 1,
+      confirmedAt: new Date(),
+    })
+    await feedback('   ').expect(400)
+    const first = await feedback(
+      'Ada Lovelace enjoyed the labs. ada@example.org +91 98765 43210 @ada https://example.org',
+    ).expect(201)
+    const second = await feedback('Great labs').expect(201)
+    const ids = [first.body.id, second.body.id]
+    expect(ids[0]).not.toEqual(ids[1])
+    await post(path + '/themes', staff)
+      .send({ revision: 0 })
+      .expect(403)
+    await request(app).get(recap).set('Cookie', other).expect(404)
+    analyze.mockResolvedValueOnce({ themes: [{ title: 'Labs were helpful', ids }] })
+    const result = await generate().expect(200)
+    const data = analyze.mock.calls.at(-1)![0]
+    expect(data).toHaveLength(2)
+    expect(Object.keys(data[0]!).sort()).toEqual(['id', 'text'])
+    expect(JSON.stringify(data.map((row) => row.text))).not.toMatch(
+      /Ada|Lovelace|example|98765|https/i,
+    )
+    expect(result.body.themes[0].evidence).toEqual(data)
+    expect(result.body.narrative).toBe('Labs were helpful.')
+    expect(result.body.figures).toMatchObject({ registered: 1, feedback: 2 })
+    const dashboard = await request(app).get('/api/dashboard').set('Cookie', owner).expect(200)
+    const row = dashboard.body.events.find((item: ManagedEvent) => item.id === event.id)
+    expect(result.body.figures).toMatchObject({
+      registered: row.registered,
+      checkedIn: row.checkedIn,
+      attendance: row.attendance,
+      feedback: row.feedback,
+    })
+    await edit({ revision: 1, narrative: 'Updated', figures: { registered: 100 } }).expect(400)
+    await edit({ revision: 1, narrative: 'Updated' }).expect(200)
+    await edit({ revision: 1, narrative: 'Stale' }).expect(409)
+    await feedback('More practice please').expect(201)
+    const read = await request(app).get(recap).set('Cookie', owner).expect(200)
+    expect(read.body).toMatchObject({
+      revision: 2,
+      narrative: 'Updated',
+      analyzed: 2,
+      figures: { feedback: 3 },
+    })
+  })
+  it('rejects incomplete, duplicate, invented and foreign references and metric claims without overwriting edits', async () => {
+    const { event, feedback, recap, generate, edit } = await setup()
+    const local = (await feedback('Great demos').expect(201)).body.id
+    const foreign = await Feedback.create({
+      eventId: new mongoose.Types.ObjectId(),
+      text: 'Different event',
+    })
+    await edit({ revision: 0, narrative: 'Original' }).expect(200)
+    for (const ids of [
+      undefined,
+      [],
+      [local, local],
+      [local, 'F000000000000'],
+      [foreign.responseId],
+    ]) {
+      analyze.mockResolvedValueOnce({
+        themes: [
+          { title: 'Great demos', ids: [local] },
+          { title: 'Unsupported', ids },
+        ],
+      })
+      await generate(1).expect(422)
+    }
+    analyze.mockResolvedValueOnce({ themes: [{ title: 'Attendance hit 90%', ids: [local] }] })
+    await generate(1).expect(422)
+    analyze.mockRejectedValueOnce(new Error('private provider details'))
+    const error = await generate(1).expect(502)
+    expect(error.text).not.toContain('private provider')
+    analyze.mockImplementationOnce(async () => {
+      await Feedback.deleteOne({ eventId: event.id, responseId: local })
+      return { themes: [{ title: 'Great demos', ids: [local] }] }
+    })
+    await generate(1).expect(422)
+    const read = await request(app).get(recap).set('Cookie', owner).expect(200)
+    expect(read.body).toMatchObject({ revision: 1, narrative: 'Original', themes: [] })
+    expect(await Recap.countDocuments({ eventId: event.id })).toBe(1)
   })
 })

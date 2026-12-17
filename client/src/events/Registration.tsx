@@ -1,3 +1,4 @@
+import { FeedbackForm } from '../reports/Feedback.js'
 import { useState, type FormEvent } from 'react'
 import {
   registrationInput,
@@ -94,6 +95,7 @@ export function RegistrationForm({
             ? 'This event is closed. Registration has ended.'
             : 'All seats are taken. There is no open waitlist.'}
         </p>
+        {availability === 'closed' && <FeedbackForm slug={event.slug} />}
       </aside>
     )
   return (

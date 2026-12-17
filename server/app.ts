@@ -1,3 +1,4 @@
+import { gemini } from './feedback/analysis.js'
 import express, { type ErrorRequestHandler } from 'express'
 import { checkIns } from './checkin/router.js'
 import { verification } from './certificates/verification.js'
@@ -22,6 +23,7 @@ export function createApp(
   covers = cloudinaryCovers(config),
   mailer = ticketMailer(config),
   files = cloudinaryCertificates(config),
+  analyze = gemini(config),
 ) {
   const app = express()
   app.disable('x-powered-by')
@@ -54,7 +56,7 @@ export function createApp(
   app.use('/api/check-in', checkIns(config))
   app.use('/api/assignments', assignments(config))
   app.use('/api/invitations', invitations(config))
-  app.use('/api/events', eventRouter(config, covers, mailer, files))
+  app.use('/api/events', eventRouter(config, covers, mailer, files, analyze))
   app.use('/api/public/events', publicEvents(covers, mailer))
   app.get('/api/health', (_req, res) => {
     const ready = mongoose.connection.readyState === 1

@@ -1,3 +1,5 @@
+import { FeedbackPanel } from './Feedback.js'
+import type { EventRecap } from '../../../shared/feedback.js'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Report, Summary, Roster } from '../../../shared/reports.js'
@@ -373,96 +375,85 @@ export function ReportTabs({
           </button>
         ))}
       </div>
-      <EventData<Report> key={tab + version} path={'/events/' + id + '/report'}>
-        {({ events, series }) => {
-          const row = events[0]
-          if (!row) return <p role="alert">Event unavailable.</p>
-          if (tab === 'Attendees') return <Attendees row={row} />
-          if (tab === 'Feedback & recap')
+      {tab === 'Feedback & recap' ? (
+        <EventData<EventRecap> key={id + version} path={'/events/' + id + '/recap'}>
+          {(initial) => <FeedbackPanel initial={initial} id={id} />}
+        </EventData>
+      ) : (
+        <EventData<Report> key={tab + version} path={'/events/' + id + '/report'}>
+          {({ events, series }) => {
+            const row = events[0]
+            if (!row) return <p role="alert">Event unavailable.</p>
+            if (tab === 'Attendees') return <Attendees row={row} />
             return (
-              <div className="layout-two">
-                <article className="card">
-                  <h3>Feedback responses</h3>
-                  <p className="sub">{row.feedback} responses</p>
-                </article>
-                <article className="card">
-                  <h3>Event recap</h3>
-                  <p className="sub">
-                    {row.registered} registered · {row.checkedIn} checked in · {row.attendance}%
-                    attendance
-                  </p>
-                  <p className="fine">No saved recap yet.</p>
-                </article>
-              </div>
-            )
-          return (
-            <>
-              <div className="stats">
-                <Stat icon="♧" label="Registrations" value={row.registered}>
-                  {row.capacity ? 'of ' + row.capacity + ' seats' : 'Unlimited seats'}
-                </Stat>
-                <Stat icon="✓" label="Checked in" value={row.checkedIn}>
-                  {row.attendance}% attendance
-                </Stat>
-                <Stat icon="▤" label="Certificates issued" value={row.issued}>
-                  {row.eligible} eligible
-                </Stat>
-                <Stat icon="✉" label="Feedback responses" value={row.feedback}>
-                  After-event survey
-                </Stat>
-              </div>
-              <div className="layout-two">
-                <Suspense fallback={<p role="status">Loading chart…</p>}>
-                  <Chart hourly series={series} />
-                </Suspense>
-                <article className="card">
-                  <div className="section-head">
-                    <div>
-                      <h3>Event status</h3>
-                      <span>
-                        {row.student} students · {row.external} external
-                      </span>
-                    </div>
-                    <Status status={row.status} />
-                  </div>
-                  <div className="activity">
-                    {[
-                      [
-                        '✓',
-                        'Registration',
-                        row.status === 'published'
-                          ? row.remaining === 0
-                            ? 'At capacity'
-                            : 'Open'
-                          : row.status === 'draft'
-                            ? 'Awaiting publication'
-                            : 'Closed',
-                      ],
-                      ['⌗', 'Staff check-in', row.staff + ' staff assigned'],
-                      [
-                        '▤',
-                        'Certificates',
-                        row.status === 'closed'
-                          ? row.eligible + ' eligible attendees'
-                          : 'Eligible after closure',
-                      ],
-                    ].map(([icon, label, detail]) => (
-                      <div className="activity-item" key={label}>
-                        <div className="activity-icon">{icon}</div>
-                        <p>
-                          <b>{label}</b>
-                          <small>{detail}</small>
-                        </p>
+              <>
+                <div className="stats">
+                  <Stat icon="♧" label="Registrations" value={row.registered}>
+                    {row.capacity ? 'of ' + row.capacity + ' seats' : 'Unlimited seats'}
+                  </Stat>
+                  <Stat icon="✓" label="Checked in" value={row.checkedIn}>
+                    {row.attendance}% attendance
+                  </Stat>
+                  <Stat icon="▤" label="Certificates issued" value={row.issued}>
+                    {row.eligible} eligible
+                  </Stat>
+                  <Stat icon="✉" label="Feedback responses" value={row.feedback}>
+                    After-event survey
+                  </Stat>
+                </div>
+                <div className="layout-two">
+                  <Suspense fallback={<p role="status">Loading chart…</p>}>
+                    <Chart hourly series={series} />
+                  </Suspense>
+                  <article className="card">
+                    <div className="section-head">
+                      <div>
+                        <h3>Event status</h3>
+                        <span>
+                          {row.student} students · {row.external} external
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                  {actions}
-                </article>
-              </div>
-            </>
-          )
-        }}
-      </EventData>
+                      <Status status={row.status} />
+                    </div>
+                    <div className="activity">
+                      {[
+                        [
+                          '✓',
+                          'Registration',
+                          row.status === 'published'
+                            ? row.remaining === 0
+                              ? 'At capacity'
+                              : 'Open'
+                            : row.status === 'draft'
+                              ? 'Awaiting publication'
+                              : 'Closed',
+                        ],
+                        ['⌗', 'Staff check-in', row.staff + ' staff assigned'],
+                        [
+                          '▤',
+                          'Certificates',
+                          row.status === 'closed'
+                            ? row.eligible + ' eligible attendees'
+                            : 'Eligible after closure',
+                        ],
+                      ].map(([icon, label, detail]) => (
+                        <div className="activity-item" key={label}>
+                          <div className="activity-icon">{icon}</div>
+                          <p>
+                            <b>{label}</b>
+                            <small>{detail}</small>
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    {actions}
+                  </article>
+                </div>
+              </>
+            )
+          }}
+        </EventData>
+      )}
       {tab === 'Overview' && children}
     </div>
   )

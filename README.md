@@ -14,7 +14,13 @@ The following endpoints require an organizer session. The server scopes every re
 
 The shared MongoDB pipeline in `server/reports/metrics.ts` matches owned events before joining grouped records. Registration totals count confirmed seats, including promotions at the time of confirmation. Waitlisted people are excluded. Attendance is the number of arrivals divided by confirmed registrations, rounded to one decimal percent with a zero guard. The dashboard uses combined counts across events. Weekly charts start on Monday in each event’s time zone. Event charts show hours with activity on the scheduled date, while the summary cards cover the event’s entire history.
 
-The **Feedback & recap** tab uses those same figures. Reporting reads existing certificate records with an issue date and feedback response counts. Feedback collection and AI summaries remain scheduled for later milestones.
+## Feedback and recaps
+
+After closing an event, share its public page. Anyone with the link can submit feedback through `POST /api/public/events/:slug/feedback` without signing in. Each response gets a random ID. The server strips recognizable contact details, identifiers and registered name tokens before storage. Free text can still identify someone through context, so leave personal details out.
+
+In **Feedback & recap**, choose **Analyze feedback**. Only the owner can request analysis. The server sends redacted text and IDs to Gemini via the Vercel AI SDK. It validates up to five qualitative themes with Zod and checks every citation against the input and a fresh MongoDB query for this event. Invalid results leave the previous draft intact. Expand a theme to read its sources and review whether they support the interpretation.
+
+The verified theme sentences form an editable draft. **Save recap** persists the narrative separately from figures calculated by the dashboard pipeline. Reload the tab for new responses. Regenerating with new responses replaces the draft after confirmation. The owner endpoints under `/api/events/:id` are `POST /themes`, `GET /recap` and `PATCH /recap`. Both writes require the current revision. Manual editing works without AI credentials.
 
 Credence is a college event registration, check-in and certificate verification platform in development. See [PLAN.md](PLAN.md) for milestone status, planned data models, API boundaries and release scenarios. [SPEC.md](SPEC.md) contains the product requirements.
 
@@ -163,4 +169,4 @@ Playwright compares sign-in and event builder layouts and computed styles agains
 - Local tests use isolated storage and mail substitutes.
 - Certificate assets use private Cloudinary storage. Only the backend resolves signed asset URLs.
 - Use sandbox SMTP credentials from Ethereal or an equivalent service in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`. Use a plain email address for `MAIL_FROM`. Nodemailer uses implicit TLS on port 465 and requires STARTTLS on other ports (default 587). Restart the server after changing settings. The disposable local preview skips live email.
-- Configure `AI_MODEL` and `AI_API_KEY` when the feedback provider is selected. Only anonymized responses and response IDs go to the model. Metrics come from MongoDB aggregation.
+- For analysis, set `AI_MODEL` to a Gemini model ID that supports structured output and `AI_API_KEY` to its Google API key. Restart the API after editing the local environment. Provider usage limits and charges may apply.

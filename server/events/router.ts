@@ -1,3 +1,5 @@
+import { collectFeedback, manageFeedback } from '../feedback/router.js'
+import type { Analyze } from '../feedback/analysis.js'
 import type { Mailer } from '../registrations/tickets.js'
 import { randomBytes } from 'node:crypto'
 import express, { Router, type Response } from 'express'
@@ -103,6 +105,7 @@ export function publicEvents(store?: CoverStore, mailer?: Mailer) {
       hasNext: rows.length > limit,
     })
   })
+  router.use(collectFeedback())
   router.use('/:slug/registrations', registrations(mailer))
   router.get('/:slug', async (req, res) => {
     const event = await Event.findOne({
@@ -120,6 +123,7 @@ export function eventRouter(
   store?: CoverStore,
   mailer?: Mailer,
   files?: CertificateStore,
+  analyze?: Analyze,
 ) {
   const router = Router()
   router.use(requireUser(config, 'organizer'))
@@ -130,6 +134,7 @@ export function eventRouter(
     res.locals.event = event
     next()
   })
+  router.use('/:id', manageFeedback(analyze))
   router.use('/:id/staff', manageStaff())
   router.use('/:id/certificates', certificates(config.APP_ORIGIN, files, mailer))
   router.get('/:id/report', eventReport)

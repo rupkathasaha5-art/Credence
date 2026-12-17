@@ -1,3 +1,4 @@
+import { Feedback, Recap } from './feedback/model.js'
 import { once } from 'node:events'
 import { CheckIn } from './checkin/model.js'
 import { Certificate, CertificateTemplate } from './certificates/model.js'
@@ -12,6 +13,8 @@ import type { Config } from './config.js'
 export async function start(config: Config, serveClient: boolean) {
   await mongoose.connect(config.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 })
   await Promise.all([
+    Feedback.init(),
+    Recap.init(),
     User.init(),
     Session.init(),
     Event.init(),

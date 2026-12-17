@@ -146,6 +146,43 @@ if (existsSync(source)) {
       .evaluate((button: HTMLButtonElement) => button.click())
     await page.goto('/manage/sample')
     await compare(['.tabs', '.tabs button', '.stats', '.stat', '.chart'])
+    await page.route('**/api/events/sample/recap', (r) =>
+      r.fulfill({
+        json: {
+          figures: { ...event, feedback: 129 },
+          revision: 1,
+          analyzed: 129,
+          narrative: 'Great workshops.',
+          themes: [
+            {
+              title: 'Practical sessions were the highlight',
+              evidence: [{ id: 'F018', text: 'Hands-on practice helped.' }],
+            },
+            {
+              title: 'Attendees wanted more time for Q&A',
+              evidence: [{ id: 'F002', text: 'More questions please.' }],
+            },
+            {
+              title: 'Venue was easy to find',
+              evidence: [{ id: 'F005', text: 'Great directions.' }],
+            },
+          ],
+        },
+      }),
+    )
+    await reference.locator('[data-tab=feedback]').click()
+    await page.getByRole('button', { name: 'Feedback & recap' }).click()
+    await expect(page.getByLabel('Editable summary')).toBeVisible()
+    for (const selector of ['h3', '.activity-icon', 'textarea']) {
+      expect
+        .soft(await appearance(page.locator('.feedback-panel ' + selector).first()), selector)
+        .toEqual(await appearance(reference.locator('#tab-feedback ' + selector).first()))
+    }
+    await page.getByText('Practical sessions were the highlight').click()
+    await expect(page.getByText(/Hands-on practice helped/)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()?.width,
+    )
   })
   test('check-in desk matches the local design reference', async ({ page, context }) => {
     const reference = await context.newPage()

@@ -42,6 +42,7 @@ export const states = [
   'email-failed',
   'unconfigured',
   'sent',
+  'revoked',
 ] as const
 export type Recipient = {
   id: string
@@ -57,3 +58,18 @@ export type CertificatePanelData = {
   email: boolean
 }
 export type Batch = { next: string | null }
+
+export const verificationCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^CR-CERT-[A-F0-9]{32}$/)
+export type Verification =
+  | { status: 'invalid' | 'revoked' }
+  | {
+      status: 'valid'
+      title: string
+      recipient: string
+      issuedAt: string
+      event: { name: string; startAt: string; timeZone: string; venue: string }
+    }

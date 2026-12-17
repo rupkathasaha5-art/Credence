@@ -43,5 +43,6 @@ export type Roster = {
     at: string | null
     eligible: boolean
     issued: boolean
+    revoked: boolean
   }[]
 }

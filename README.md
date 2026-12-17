@@ -24,12 +24,20 @@ In **Event management**, select an event and open **Certificate template**. The 
 
 After closing the event, open **Manage certificates**. Review the eligible attendees and confirm issuance. The server joins confirmed registrations to check-ins for this event only. It processes up to ten recipients per request, two at a time. Keep the tab open for the full batch. If interrupted, reopen the panel and retry. An abandoned processing claim becomes retryable after three minutes.
 
-- Set `APP_ORIGIN` to the public site before issuing. The QR encodes `APP_ORIGIN/verify/<code>`. The public verification page is scheduled for M10.
+- Set `APP_ORIGIN` to the public site before issuing. The QR encodes `APP_ORIGIN/verify/<code>`. A PDF issued with a localhost address will only open on a device running that site. Its code can still be entered manually on a site using the same database.
 - Configure Cloudinary as described below. Logos must be PNG or JPEG, up to 2 MB and 16 megapixels. The server decodes, resizes and re-encodes them as PNG. Logos and PDFs use authenticated raw Cloudinary storage. MongoDB keeps template text, revisions, asset IDs and issuance metadata. The local preview can render sample PDFs without cloud credentials.
 - With SMTP configured, each attendee receives their own PDF attachment. Without SMTP, owners can issue PDFs and send them later. Retry reuses the stored PDF. A unique registration index prevents duplicate issuance, and successful deliveries are skipped. If SMTP accepts a message immediately before an interruption, a retry can deliver another copy.
 - The owner can download issued PDFs from the panel. Changing the template affects future issuance only. Existing files and codes remain unchanged.
 
 Owner-only routes are under `/api/events/:id/certificates`. GET the base route for the template and eligible recipients. GET `/preview` for the sample PDF. POST `/template` for text and color changes, or POST `/logo` with the current revision in `If-Match`. POST `/issue` with the template revision and optional pagination cursor `after` or an individual `registrationId`. GET `/:registrationId/download` for an issued PDF. The server checks ownership, event closure and attendance again before download.
+
+## Public certificate verification
+
+Scan the QR on an issued PDF or choose **Verify certificate** and enter the printed code at `/verify`. Codes start with `CR-CERT-` followed by 32 hexadecimal characters. Letter case and surrounding spaces are ignored. No account is required.
+
+GET `/api/verify/:code` matches the issued record to a closed event, a confirmed registration and a check-in for that same registration and event. A valid response includes the recipient name, certificate title, event name, date, time zone, venue and issue date. Certificates issued before titles were saved use the generic heading **Certificate**. Invalid and revoked responses include only their status. The endpoint limits each IP to 60 requests per minute and sets `Cache-Control: no-store`. Treat the QR and code as shareable access to the listed details.
+
+Event owners can open **Manage certificates** and choose **Revoke** next to an issued certificate. After confirmation, POST `/api/events/:id/certificates/:registrationId/revoke` permanently marks it revoked. Revoked certificates remain in historical issuance totals. The app blocks further downloads and email retries. Existing attachments remain with recipients, so use a fresh verification lookup to check current validity.
 
 ## Finding events
 

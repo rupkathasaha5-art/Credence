@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from 'express'
 import { checkIns } from './checkin/router.js'
+import { verification } from './certificates/verification.js'
 import { requireUser } from './auth/session.js'
 import { dashboard } from './reports/router.js'
 import helmet from 'helmet'
@@ -48,6 +49,7 @@ export function createApp(
     next()
   })
   app.use('/api/auth', authRouter(config))
+  app.use('/api/verify', verification())
   app.get('/api/dashboard', requireUser(config, 'organizer'), dashboard)
   app.use('/api/check-in', checkIns(config))
   app.use('/api/assignments', assignments(config))

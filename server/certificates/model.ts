@@ -28,6 +28,8 @@ const certificateSchema = new Schema(
     templateRevision: Number,
     publicId: String,
     issuedAt: Date,
+    title: String,
+    revokedAt: Date,
     state: { type: String, enum: states, required: true },
     claim: String,
     leaseUntil: Date,

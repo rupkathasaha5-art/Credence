@@ -484,14 +484,12 @@ describe('private certificates', () => {
       })),
     )
     await CheckIn.insertMany(
-      people
-        .slice(0, 2)
-        .map((person) => ({
-          registrationId: person._id,
-          eventId: event.id,
-          operatorId: new mongoose.Types.ObjectId(),
-          source: 'manual',
-        })),
+      people.slice(0, 2).map((person) => ({
+        registrationId: person._id,
+        eventId: event.id,
+        operatorId: new mongoose.Types.ObjectId(),
+        source: 'manual',
+      })),
     )
     const get = (suffix = '', cookie = owner) =>
       request(app)
@@ -603,6 +601,83 @@ describe('private certificates', () => {
       'data:',
     )
   }, 20000)
+  it('verifies only matching records and lets only the owner permanently revoke', async () => {
+    const { event, path, people, get, close } = await setup()
+    const first = people[0]!
+    await close()
+    const issue = () =>
+      post(path + '/issue')
+        .send({ revision: 0, registrationId: first.id })
+        .expect(200)
+    await issue()
+    const cert = await Certificate.findOne({ registrationId: first._id }).orFail()
+    const check = (code = cert.code) =>
+      request(app)
+        .get('/api/verify/' + code)
+        .expect('Cache-Control', 'no-store')
+    const valid = {
+      status: 'valid',
+      recipient: first.name,
+      title: defaults.title,
+      issuedAt: cert.issuedAt!.toISOString(),
+      event: {
+        name: event.name,
+        venue: event.venue,
+        timeZone: event.timeZone,
+        startAt: event.startAt,
+      },
+    }
+    await check(cert.code.toLowerCase()).expect(200, valid)
+    const invalid = { status: 'invalid' }
+    for (const code of ['PREVIEW', 'CR-CERT-' + '0'.repeat(32), 'not-a-code'])
+      await check(code).expect(200, invalid)
+    const revoke = path + '/' + first.id + '/revoke'
+    await post(revoke, staff).send({}).expect(403)
+    await post(revoke, other).send({}).expect(404)
+    await request(app)
+      .post('/api/events' + revoke)
+      .set('Origin', origin)
+      .send({})
+      .expect(401)
+    await check().expect(200, valid)
+    await post(revoke).send({}).expect(204)
+    await check().expect(200, { status: 'revoked' })
+    await get('/' + first.id + '/download').expect(404)
+    expect((await get().expect(200)).body.recipients[0].state).toBe('revoked')
+    await issue()
+    await check().expect(200, { status: 'revoked' })
+    expect(await Certificate.countDocuments({ registrationId: first._id })).toBe(1)
+  })
+  it('rejects unissued, mismatched and missing attendance records without disclosing identity', async () => {
+    const { event, path, people, close } = await setup()
+    await close()
+    const person = people[0]!
+    const registrationId = person._id
+    assets.put.mockRejectedValueOnce(new Error('offline'))
+    const issue = () =>
+      post(path + '/issue')
+        .send({ registrationId: person.id, revision: 0 })
+        .expect(200)
+    await issue()
+    const cert = await Certificate.findOne({ registrationId }).orFail()
+    const invalid = () =>
+      request(app)
+        .get('/api/verify/' + cert.code)
+        .expect(200, { status: 'invalid' })
+    await invalid()
+    await issue()
+    const foreign = new mongoose.Types.ObjectId()
+    await Event.updateOne({ _id: event.id }, { status: 'published' })
+    await invalid()
+    await Event.updateOne({ _id: event.id }, { status: 'closed' })
+    await Registration.updateOne({ _id: registrationId }, { eventId: foreign })
+    await invalid()
+    await Registration.updateOne({ _id: registrationId }, { eventId: event.id })
+    await CheckIn.updateOne({ registrationId }, { eventId: foreign })
+    await invalid()
+    await CheckIn.deleteOne({ registrationId })
+    await invalid()
+  })
   it('retries failed uploads and failed mail without replacing issued files', async () => {
     const { path, people, close, get } = await setup()
     await close()

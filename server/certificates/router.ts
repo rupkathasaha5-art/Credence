@@ -148,7 +148,7 @@ export function certificates(origin: string, store?: CertificateStore, mailer?: 
     if (!store) return unavailable(res)
     const pending = batch
       .slice(0, 10)
-      .filter((row) => row.state !== 'sent' && row.state !== 'processing')
+      .filter((row) => !['sent', 'processing', 'revoked'].includes(row.state))
     let logo: Buffer | undefined
     if (logoId && pending.some((row) => !row.issued)) {
       try {
@@ -166,6 +166,32 @@ export function certificates(origin: string, store?: CertificateStore, mailer?: 
     }
     res.json({ next: batch.length > 10 ? batch[9]!.id : null })
   })
+  router.post('/:registrationId/revoke', async (req, res) => {
+    const { registrationId } = req.params
+    const event = res.locals.event
+    if (!/^[a-f0-9]{24}$/.test(registrationId) || event.status !== 'closed')
+      return fail(res, 404, 'Certificate unavailable.')
+    const now = new Date()
+    const updated = await Certificate.updateOne(
+      {
+        eventId: event._id,
+        registrationId,
+        issuedAt: { $type: 'date' },
+        $or: [
+          { state: { $in: ['sent', 'email-failed', 'unconfigured'] } },
+          { state: 'processing', leaseUntil: { $lte: now } },
+        ],
+      },
+      { $set: { state: 'revoked', revokedAt: now }, $unset: { claim: 1, leaseUntil: 1 } },
+    )
+    if (!updated.modifiedCount)
+      return fail(
+        res,
+        409,
+        'Certificate unavailable or delivery in progress. Refresh and try again.',
+      )
+    res.status(204).end()
+  })
   router.get('/:registrationId/download', async (req, res) => {
     const event = res.locals.event
     const { registrationId } = req.params
@@ -174,7 +200,11 @@ export function certificates(origin: string, store?: CertificateStore, mailer?: 
       !(await eligible(event, { registrationId }))[0]?.issued
     )
       return fail(res, 404, 'Certificate unavailable.')
-    const cert = await Certificate.findOne({ eventId: event._id, registrationId })
+    const cert = await Certificate.findOne({
+      eventId: event._id,
+      registrationId,
+      state: { $ne: 'revoked' },
+    })
     if (!cert?.publicId) return fail(res, 404, 'Certificate unavailable.')
     if (!store) return unavailable(res)
     try {

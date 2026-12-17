@@ -1,0 +1,59 @@
+.verification {
+  max-width: 750px;
+  margin: 20px auto 0;
+}
+.verification > .sub {
+  max-width: 520px;
+  margin: 0 auto 25px;
+}
+.verification .card {
+  max-width: 590px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.verification .lift {
+  text-align: left;
+  margin-bottom: 20px;
+}
+.verification .lift .fine {
+  margin: 10px 0 0;
+}
+.verify-input {
+  display: flex;
+  gap: 8px;
+}
+.verify-input input {
+  flex: 1;
+  min-width: 0;
+}
+.verification .credential {
+  background: linear-gradient(145deg, #fff, #f2fbf2);
+  text-align: center;
+}
+.credential .status {
+  margin: 17px 0 12px;
+}
+.credential h2 {
+  margin: 5px 0;
+}
+.credential .layout-even {
+  text-align: left;
+}
+.credential .layout-even p {
+  font-weight: 750;
+  margin: 5px 0;
+}
+.credential .layout-even > div:nth-child(-n + 2) p {
+  font-weight: 800;
+}
+.verification .rejected {
+  background: linear-gradient(145deg, #fff, #fff1e9);
+}
+.credential.rejected .verify-seal {
+  background: #ffe5df;
+  border-color: #fff8f5;
+  color: #a93d2a;
+  box-shadow:
+    0 0 0 2px #ffa992,
+    0 6px 0 #f5c9c3;
+}

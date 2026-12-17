@@ -46,6 +46,7 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
       ? [
           ['⌂', 'Home', '/'],
           ['◉', 'Explore events', '/events'],
+          ['✓', 'Verify certificate', '/verify'],
           ...(hasTicket ? [['▤', 'My ticket', '/ticket'] as const] : []),
           ['＋', 'Create event', '/events/new'],
           ['↪', 'Sign in', '/login'],
@@ -120,7 +121,7 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
       notify('Sign in to access your workspace.')
     } else if (['/login', '/dashboard', '/check-in', '/events/new', '/manage'].includes(path)) {
       navigate(path)
-    } else if (path === '/' || path === '/events') {
+    } else if (path === '/' || path === '/events' || path === '/verify') {
       navigate(path)
     } else if (path === '/ticket' && hasTicket) navigate(path)
     else if (path === '/ticket') {
@@ -158,7 +159,8 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
           <nav className="nav" aria-label="Workspace">
             {menu
               .filter(
-                ([, , path]) => user?.role !== 'staff' || ['/check-in', '/login'].includes(path),
+                ([, , path]) =>
+                  user?.role !== 'staff' || ['/check-in', '/verify', '/login'].includes(path),
               )
               .map(([icon, label, path]) => (
                 <button

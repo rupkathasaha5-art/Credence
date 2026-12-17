@@ -1,4 +1,5 @@
 import { TicketPage } from './events/TicketPage.js'
+import { Verify } from './certificates/Verify.js'
 import { CheckInDesk } from './staff/CheckInDesk.js'
 import type { Ticket } from '../../shared/registration.js'
 import { useEffect, useState } from 'react'
@@ -175,6 +176,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Home user={user} />} />
         <Route path="/events" element={<Discover />} />
+        <Route path="/verify/:code?" element={<Verify />} />
         <Route
           path="/login"
           element={user ? redirect : <AccountForm registering={false} onSuccess={signedIn} />}

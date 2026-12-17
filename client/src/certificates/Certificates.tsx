@@ -13,6 +13,7 @@ const Preview = lazy(() => import('./Preview.js'))
 const labels: Record<Recipient['state'], string> = {
   ready: 'Ready to issue',
   sent: 'Emailed',
+  revoked: 'Revoked',
   unconfigured: 'Issued · Email unavailable',
   processing: 'Processing',
   interrupted: 'Interrupted · Retry',
@@ -111,6 +112,35 @@ function Editor({
       setBusy(false)
     }
   }
+  async function revoke(row: Recipient) {
+    if (
+      !window.confirm(
+        'Permanently revoke the certificate for ' +
+          row.name +
+          '? Anyone checking its code will see Revoked.',
+      )
+    )
+      return
+    setBusy(true)
+    setConfirm(false)
+    setError('')
+    setMessage('')
+    try {
+      await api(path + '/' + row.id + '/revoke', {})
+      setData({
+        ...data,
+        recipients: recipients.map((person) =>
+          person.id === row.id ? { ...person, state: 'revoked' } : person,
+        ),
+      })
+      setMessage('Certificate revoked.')
+      onIssue()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   async function run(registrationId?: string) {
     setBusy(true)
     setConfirm(false)
@@ -129,7 +159,7 @@ function Editor({
       const latest = await api<CertificatePanelData>(path)
       setData(latest)
       setMessage(
-        latest.recipients.some((r) => r.state !== 'sent')
+        latest.recipients.some((r) => !['sent', 'revoked'].includes(r.state))
           ? 'Review the delivery status below.'
           : 'Certificates emailed.',
       )
@@ -268,7 +298,7 @@ function Editor({
           <hr className="divider" />
           <div className="section-head">
             <h3>Eligible attendees</h3>
-            {recipients.some((r) => r.state !== 'sent' && r.state !== 'processing') && (
+            {recipients.some((r) => !['sent', 'processing', 'revoked'].includes(r.state)) && (
               <button
                 className="btn small"
                 disabled={!storage || busy || dirty}
@@ -306,16 +336,25 @@ function Editor({
                 <span className={'status ' + (row.state === 'sent' ? '' : 'orange')}>
                   {labels[row.state]}
                 </span>
-                {row.issued && (
-                  <a
-                    className="btn secondary small"
-                    href={'/api' + path + '/' + row.id + '/download'}
-                    download
-                  >
-                    Download PDF
-                  </a>
+                {row.issued && row.state !== 'revoked' && (
+                  <>
+                    <a
+                      className="btn secondary small"
+                      href={'/api' + path + '/' + row.id + '/download'}
+                      download
+                    >
+                      Download PDF
+                    </a>
+                    <button
+                      className="btn ghost small danger"
+                      disabled={busy || row.state === 'processing'}
+                      onClick={() => void revoke(row)}
+                    >
+                      Revoke
+                    </button>
+                  </>
                 )}
-                {!['ready', 'processing', 'sent'].includes(row.state) && (
+                {!['ready', 'processing', 'sent', 'revoked'].includes(row.state) && (
                   <button
                     className="btn ghost small"
                     disabled={busy || dirty || !storage || (row.issued && !email)}

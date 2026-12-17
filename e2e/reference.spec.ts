@@ -28,6 +28,50 @@ async function appearance(target: Locator) {
 }
 
 if (existsSync(source)) {
+  test('public certificate verification matches the local reference', async ({ page, context }) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    await reference
+      .locator('[data-screen=verify]')
+      .first()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    const code = 'CR-CERT-' + 'B'.repeat(32)
+    await page.route('**/api/verify/' + code, (r) =>
+      r.fulfill({
+        json: {
+          status: 'valid',
+          title: 'Certificate of Participation',
+          recipient: 'Aarav Sharma',
+          event: {
+            name: 'Spring Tech Summit 2026',
+            venue: 'Main Auditorium',
+            startAt: '2026-04-28T10:00:00Z',
+            timeZone: 'UTC',
+          },
+          issuedAt: '2026-04-29T10:00:00Z',
+        },
+      }),
+    )
+    await page.goto('/verify/' + code)
+    await expect(page.locator('.verify-seal')).toBeVisible()
+    for (const tab of [reference, page])
+      await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+    for (const selector of [
+      '.eyebrow',
+      'h1',
+      '.card.lift',
+      '#certCode',
+      '.btn.small',
+      '.verify-seal',
+      '.status',
+      'h2',
+    ]) {
+      const target = '.screen.active ' + selector
+      expect
+        .soft(await appearance(page.locator(target).first()), target)
+        .toEqual(await appearance(reference.locator(target).first()))
+    }
+  })
   test('dashboard and management match the local design reference', async ({ page, context }) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)

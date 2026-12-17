@@ -141,7 +141,7 @@ export async function issue(
       return
     }
     const result = await Certificate.updateOne(lock, {
-      $set: { publicId, issuedAt: now, templateRevision: template.revision },
+      $set: { publicId, issuedAt: now, templateRevision: template.revision, title: template.title },
     })
     if (!result.modifiedCount) {
       await store.remove(publicId).catch(() => undefined)

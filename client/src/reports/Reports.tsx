@@ -299,13 +299,15 @@ function Attendees({ row }: { row: Summary }) {
                           )}
                         </td>
                         <td>
-                          {person.issued
-                            ? 'Issued'
-                            : person.eligible
-                              ? 'Eligible'
-                              : person.at
-                                ? 'Awaiting closure'
-                                : 'Not eligible'}
+                          {person.revoked
+                            ? 'Revoked'
+                            : person.issued
+                              ? 'Issued'
+                              : person.eligible
+                                ? 'Eligible'
+                                : person.at
+                                  ? 'Awaiting closure'
+                                  : 'Not eligible'}
                         </td>
                       </tr>
                     ))}

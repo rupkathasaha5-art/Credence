@@ -69,6 +69,7 @@ export const roster: RequestHandler = async (req, res) => {
               ending: { $cond: ['$ticketCode', { $substrBytes: ['$ticketCode', 28, 4] }, null] },
               eligible: { $and: [event.status === 'closed', { $ne: ['$at', null] }] },
               issued: { $gt: [{ $size: '$certs' }, 0] },
+              revoked: { $in: ['revoked', '$certs.state'] },
             },
           },
         ],

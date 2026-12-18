@@ -200,7 +200,7 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
                   <label htmlFor="capacity">Capacity</label>
                   {capacity && (
                     <button
-                      className="text-link"
+                      className="btn compact"
                       type="button"
                       role="switch"
                       aria-label="Waitlist"
@@ -319,7 +319,6 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
           </form>
         </article>
         <aside className="card event-preview" aria-label="Live preview">
-          <span className="eyebrow">LIVE PREVIEW</span>
           <input
             hidden
             ref={picker}
@@ -331,13 +330,16 @@ function Editor({ initial, notify }: { initial?: ManagedEvent; notify: Notify })
               e.currentTarget.value = ''
             }}
           />
-          <button
-            className="text-link cover-action"
-            disabled={busy}
-            onClick={() => (cover ? setCover(undefined) : picker.current?.click())}
-          >
-            {cover ? 'Remove selection' : image ? 'Replace cover' : 'Add cover'}
-          </button>
+          <div className="cover-actions">
+            <span className="eyebrow">LIVE PREVIEW</span>
+            <button
+              className="btn compact"
+              disabled={busy}
+              onClick={() => (cover ? setCover(undefined) : picker.current?.click())}
+            >
+              {cover ? 'Remove selection' : image ? 'Replace cover' : 'Add cover'}
+            </button>
+          </div>
           <button
             className="event-art"
             aria-label="Choose cover image"

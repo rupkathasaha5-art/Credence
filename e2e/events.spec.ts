@@ -303,13 +303,23 @@ test('organizer saves, edits, publishes, shares and closes a real event', async 
 test('cover upload failure leaves a single editable draft and supports retry', async ({ page }) => {
   await signUp(page)
   await fillDetails(page)
+  const waitlist = page.getByRole('switch', { name: 'Waitlist' })
+  const addCover = page.getByRole('button', { name: 'Add cover' })
+  for (const control of [waitlist, addCover]) {
+    await expect(control).toHaveCSS('font-size', '12px')
+    await expect(control).toHaveCSS('background-color', 'rgb(238, 229, 255)')
+    await expect(control).not.toHaveCSS('box-shadow', 'none')
+  }
+  await waitlist.click()
+  await expect(waitlist).toBeChecked()
+  await expect(waitlist).toHaveCSS('background-color', 'rgb(255, 112, 91)')
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     'base64',
   )
-  await page
-    .getByLabel('Event cover', { exact: true })
-    .setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
+  const picker = page.waitForEvent('filechooser')
+  await addCover.click()
+  await (await picker).setFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
   await expect(page.getByAltText('Event cover preview')).toBeVisible()
   await page.getByRole('button', { name: /Publish event/ }).click()
   await expect(page.getByRole('alert')).toContainText('Cloudinary is not configured')

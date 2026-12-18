@@ -2,7 +2,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 12px 4px;
+}
+.capacity-label .compact {
+  margin-block: -10px -5px;
 }
 .registration h2 {
   margin-bottom: 5px;

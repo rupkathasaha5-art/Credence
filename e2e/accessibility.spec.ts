@@ -61,7 +61,7 @@ test('sign-in text and controls remain legible with increased contrast', async (
   await page.emulateMedia({ contrast: 'more' })
   await page.goto('/login')
   await expect(page.locator('.account .sub')).toBeVisible()
-  for (const selector of ['.sub', '.fine', '.text-link', '.btn.wide', 'input[type=email]']) {
+  for (const selector of ['.sub', '.fine', '.btn.compact', '.btn.wide', 'input[type=email]']) {
     const ratio = await page
       .locator('.account ' + selector)
       .first()

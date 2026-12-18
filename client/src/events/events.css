@@ -194,9 +194,16 @@
   object-fit: cover;
   min-height: 0;
 }
-.cover-action {
-  float: right;
-  margin-top: 6px;
+.cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.cover-actions .eyebrow {
+  margin-bottom: 0;
 }
 .event-preview .sub,
 .event-summary {

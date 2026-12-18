@@ -57,6 +57,8 @@ Drafts are private. Closed events disappear from discovery, but their shared URL
 
 ## Registration and waitlists
 
+The event builder shows **Waitlist** beside Capacity once a seat limit is entered. Waitlist and offline check-in switches display **off** in lavender and **on** in coral. Use **Add cover** or **Replace cover** beside Live preview to choose an image.
+
 Students and external guests can register from an event’s public link. The form requires a name, email and eligible participant type. College or organization is optional. Each normalized email is unique within an event. A confirmed seat opens **My ticket** at `/ticket`. The ticket shows the attendee, event, venue, local date and start time, a manual code and a QR. Use **Save ticket** to print or save a local PDF. The latest ticket stays in page memory until reload, sign-in or sign-out. Save it before refreshing, especially if email is unavailable.
 
 Confirmation assigns a random 96-bit code in the seat transaction. A sparse unique index prevents code reuse. Waiting entries receive their code only when promoted. The QR encodes the code alone. Credence renders the PNG in memory for the screen and email attachment. MongoDB stores ticket and delivery metadata only.

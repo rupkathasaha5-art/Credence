@@ -131,7 +131,7 @@ export function Reconciliation({
         </div>
         {available && (
           <button
-            className="text-link"
+            className="btn compact"
             role="switch"
             aria-label="Offline check-in"
             aria-checked={!!queue?.enabled}
@@ -208,7 +208,7 @@ export function Reconciliation({
             )}
             {pending > 0 && (
               <button
-                className="text-link"
+                className="btn compact"
                 disabled={busy || syncing}
                 onClick={() => {
                   if (

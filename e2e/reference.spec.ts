@@ -434,7 +434,7 @@ if (existsSync(source)) {
       '.screen.active .sub',
       '.screen.active input[type=email]',
       '.screen.active input[type=password]',
-      '.screen.active .btn',
+      '.screen.active .btn.wide',
       '.screen.active .divider',
     ]) {
       const expected = await appearance(reference.locator(selector))

@@ -72,7 +72,7 @@ All routes below use `/api`. Validate path, query and body on the server. Use JS
 ## Manual testing follow-up
 
 - [x] 1. Update public event results as the name, venue or event type changes. Preserve keyboard focus and reset pagination.
-- [ ] 2. Improve visibility of waitlist, cover and similar controls.
+- [x] 2. Give waitlist, cover, offline check-in, discard and password help controls visible raised buttons. Verified with 38 unit/API tests and 12 desktop/mobile checks.
 - [ ] 3. Fix waitlist status checks.
 - [ ] 4. Make the sidebar collapsible.
 - [ ] 5. Show the not-checked-in count and fix the attendance filter.

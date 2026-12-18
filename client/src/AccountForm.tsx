@@ -103,7 +103,7 @@ export function AccountForm({ registering, onSuccess }: Props) {
               </label>
               <button
                 type="button"
-                className="text-link"
+                className="btn compact"
                 aria-expanded={help}
                 onClick={() => setHelp(!help)}
               >

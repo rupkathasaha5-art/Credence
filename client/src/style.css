@@ -31,7 +31,12 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 8px;
   margin: 12px 0 18px;
+}
+.account-options .compact {
+  margin-block: -7px;
 }
 .account-switch {
   margin: 14px 0 0;
@@ -40,13 +45,28 @@
   color: #a64d46;
   font-weight: 750;
 }
-.text-link {
-  font-size: 10px;
-  color: #a64d46;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-decoration: underline;
+.btn.compact {
+  font-size: 12px;
+  line-height: 16px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid #cdbbe7;
+  background: var(--lav);
+  color: #45325f;
+  box-shadow: 0 3px 0 #d7c7ed;
+}
+.btn.compact[aria-checked='true'] {
+  background: var(--coral);
+  color: #321b20;
+  border-color: #e65643;
+  box-shadow: 0 3px 0 #c65040;
+}
+.btn.compact:enabled:hover {
+  border-color: currentColor;
+}
+.btn.compact:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }
 .form-error {
   color: #9a281d;
@@ -112,7 +132,7 @@ button:disabled {
       .pill,
       .eyebrow,
       .fine,
-      .text-link,
+      .btn.compact,
       .sub,
       .hint,
       .nav button,

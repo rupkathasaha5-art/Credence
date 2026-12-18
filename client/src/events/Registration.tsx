@@ -20,6 +20,7 @@ export function RegistrationForm({
 }) {
   const [availability, setAvailability] = useState(event.availability)
   const [result, setResult] = useState<Extract<RegistrationResult, { status: 'waitlisted' }>>()
+  const [update, setUpdate] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const path = '/public/events/' + event.slug + '/registrations'
@@ -50,15 +51,23 @@ export function RegistrationForm({
     }
   }
   async function refresh() {
-    if (result?.status !== 'waitlisted') return
+    if (busy || !result) return
     setBusy(true)
     setError('')
+    setUpdate('')
     try {
       const latest = await api<
         Ticket | { status: 'closed' } | { status: 'waitlisted'; position: number }
-      >(path + '/status', { statusKey: result.statusKey })
-      if (latest.status === 'waitlisted') setResult({ ...result, position: latest.position })
-      else if (latest.status === 'confirmed') onTicket(latest)
+      >(path + '/status', { statusKey: result.statusKey }, AbortSignal.timeout(15000))
+      if (latest.status === 'waitlisted') {
+        const checkedAt = new Date().toLocaleTimeString()
+        const change =
+          latest.position === result.position
+            ? 'You’re still #' + latest.position + ' on the waitlist.'
+            : 'Your position changed from #' + result.position + ' to #' + latest.position + '.'
+        setResult({ ...result, position: latest.position })
+        setUpdate('Checked at ' + checkedAt + '. ' + change)
+      } else if (latest.status === 'confirmed') onTicket(latest)
       else {
         setResult(undefined)
         setAvailability('closed')
@@ -72,16 +81,24 @@ export function RegistrationForm({
 
   if (result)
     return (
-      <aside className="card lift" role="status">
+      <aside className="card lift">
         <span className="eyebrow">WAITLISTED</span>
         <h2>You’re on the waitlist</h2>
         <p className="sub">
           Your position is <b>#{result.position}</b>. You don’t have a confirmed seat yet. Keep this
           page open to check for updates.
         </p>
-        <button className="btn secondary small mt-4" disabled={busy} onClick={refresh}>
+        <button
+          type="button"
+          className="btn secondary small mt-4"
+          disabled={busy}
+          onClick={refresh}
+        >
           {busy ? 'Checking…' : 'Check status'}
         </button>
+        <div role="status" aria-atomic="true">
+          {update && <p className="mt-4">{update}</p>}
+        </div>
         {error && <p role="alert">{error}</p>}
       </aside>
     )

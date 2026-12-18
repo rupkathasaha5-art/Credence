@@ -65,7 +65,7 @@ Confirmation assigns a random 96-bit code in the seat transaction. A sparse uniq
 
 After confirmation, Nodemailer sends the ticket to the registered address. **Sent** means the SMTP server accepted the message. Delivery errors leave the seat intact. Choose **Retry email** on the ticket to resend the same code. An atomic delivery claim blocks concurrent sends, expires after two minutes if interrupted and prevents resending a successfully submitted message. Retries are limited to six per IP per minute. Without SMTP settings, the page offers a local copy and reports email as unavailable.
 
-To enable a waitlist, enter a capacity in the event builder and turn **Waitlist** on. When seats run out, applicants explicitly choose **Join waitlist**. If a seat fills while someone is completing the form, the page asks them to opt in. A waitlisted person sees their position and can use **Check status** while the page remains open. The private status key stays in page memory and is lost on reload.
+To enable a waitlist, enter a capacity in the event builder and turn **Waitlist** on. When seats run out, applicants explicitly choose **Join waitlist**. If a seat fills while someone is completing the form, the page asks them to opt in. Keep the original tab open because reloading clears the private status key. **Check status** shows the check time and whether the position changed. After promotion it opens the confirmed ticket. If the connection fails, retry in the same tab.
 
 Organizers can increase capacity, then use **Confirm seat** in the event’s waitlist to promote the first person. Existing entries retain priority even when new waitlist entries are disabled. A closed event accepts neither registrations nor promotions.
 

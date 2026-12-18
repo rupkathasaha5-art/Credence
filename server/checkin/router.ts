@@ -72,6 +72,7 @@ export function checkIns(config: Config) {
       },
       {
         $set: {
+          notCheckedIn: { $subtract: ['$registered', '$total'] },
           percent: {
             $cond: [
               { $gt: ['$registered', 0] },

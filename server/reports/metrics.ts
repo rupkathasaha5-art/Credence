@@ -81,6 +81,7 @@ function activity(kind: 'registration' | 'arrival', hourly: boolean): PipelineSt
 const sumFields = [
   'registered',
   'checkedIn',
+  'notCheckedIn',
   'student',
   'external',
   'eligible',
@@ -122,6 +123,7 @@ export async function metrics(ownerId: string, eventId?: Types.ObjectId): Promis
         capacity: 1,
         registered: 1,
         checkedIn: 1,
+        notCheckedIn: { $subtract: ['$registered', '$checkedIn'] },
         student: 1,
         external: 1,
         issued: 1,
@@ -179,6 +181,7 @@ export async function metrics(ownerId: string, eventId?: Types.ObjectId): Promis
             {
               registered: 0,
               checkedIn: 0,
+              notCheckedIn: 0,
               attendance: 0,
               active: 0,
               upcoming: 0,

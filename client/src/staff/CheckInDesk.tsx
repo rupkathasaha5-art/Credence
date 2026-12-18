@@ -359,7 +359,9 @@ function Desk({ organizer, operatorId, id }: Props & { id: string }) {
                   of {registered} registered
                 </span>
               </b>
-              <small>{percent}% attendance</small>
+              <small>
+                {percent}% attendance · {view.notCheckedIn} not checked in
+              </small>
             </div>
           </div>
         </article>

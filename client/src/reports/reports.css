@@ -45,6 +45,13 @@
   top: 18px;
   font-size: 17px;
 }
+.stat.card:has(.not-checked-in) {
+  padding-bottom: 9px;
+}
+.not-checked-in {
+  display: block;
+  color: #8a471f;
+}
 .progress {
   height: 7px;
   background: #f0eaf3;
@@ -244,6 +251,9 @@
   }
   .stat .value {
     font-size: 23px;
+  }
+  .stat:has(.not-checked-in) .value {
+    margin-top: 9px;
   }
   .headrow .right {
     flex-wrap: wrap;

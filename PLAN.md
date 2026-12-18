@@ -75,7 +75,7 @@ All routes below use `/api`. Validate path, query and body on the server. Use JS
 - [x] 2. Give waitlist, cover, offline check-in, discard and password help controls visible raised buttons. Verified with 38 unit/API tests and 12 desktop/mobile checks.
 - [x] 3. Show the last check time and position update on the waitlist. Verified retry after a network error and ticket display after promotion on desktop and mobile.
 - [x] 4. Add a desktop sidebar toggle and remember the preference across reloads. Verified keyboard and mobile navigation, responsive resizing and prototype layouts. All 38 unit/API tests and 26 targeted browser checks passed.
-- [ ] 5. Show the not-checked-in count and fix the attendance filter.
+- [x] 5. Show confirmed attendees still awaiting check-in across reports and the desk. Filter by check-in record, reset search and pagination on group changes, and show matching totals. Verified with 38 unit/API tests and 12 desktop/mobile checks.
 
 ## Review and release evidence
 

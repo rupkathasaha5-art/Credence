@@ -89,6 +89,7 @@ if (existsSync(source)) {
       student: 300,
       external: 86,
       checkedIn: 284,
+      notCheckedIn: 102,
       issued: 0,
       eligible: 0,
       feedback: 0,
@@ -204,6 +205,7 @@ if (existsSync(source)) {
           desk: { id: 'sample', name: 'Spring Tech Summit 2026', timeZone: 'Asia/Kolkata' },
           total: 284,
           registered: 386,
+          notCheckedIn: 102,
           percent: 73.6,
           recent: [
             { name: 'Maya Iyer', id: 'arrival', at: '2026-04-28T05:12:00Z', ending: '2842' },

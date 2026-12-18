@@ -38,14 +38,14 @@ export const roster: RequestHandler = async (req, res) => {
         as: 'arrival',
       },
     },
-    { $set: { at: { $ifNull: [{ $first: '$arrival.at' }, null] } } },
-    ...(attendance ? [{ $match: { at: attendance === 'in' ? { $ne: null } : null } }] : []),
+    ...(attendance ? [{ $match: { 'arrival.0': { $exists: attendance === 'in' } } }] : []),
     {
       $facet: {
         count: [{ $count: 'n' }],
         rows: [
           { $skip: (page - 1) * limit },
           { $limit: limit },
+          { $set: { at: { $ifNull: [{ $first: '$arrival.at' }, null] } } },
           {
             $lookup: {
               from: 'certificates',

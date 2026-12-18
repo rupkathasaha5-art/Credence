@@ -241,7 +241,12 @@ describe('public registration', () => {
     const event = await publish(2, true)
     const path = '/events/' + event.id
     const report = async () => (await get(path + '/report').expect(200)).body
-    expect((await report()).totals).toMatchObject({ attendance: 0, registered: 0, checkedIn: 0 })
+    expect((await report()).totals).toMatchObject({
+      attendance: 0,
+      registered: 0,
+      checkedIn: 0,
+      notCheckedIn: 0,
+    })
     for (const route of ['/report', '/registrations']) {
       await get(path + route, other).expect(404)
       await get(path + route, staff).expect(403)
@@ -266,6 +271,7 @@ describe('public registration', () => {
     expect((await report()).totals).toMatchObject({
       registered: 2,
       checkedIn: 1,
+      notCheckedIn: 1,
       student: 1,
       external: 1,
       attendance: 50,
@@ -295,6 +301,14 @@ describe('public registration', () => {
     })
     expect(JSON.stringify(people)).not.toContain(ticket.code)
     expect((await list('?attendance=out&q=VISITOR')).total).toBe(1)
+    expect(await list('?attendance=out')).toMatchObject({
+      total: 1,
+      rows: [{ name: 'Visiting Guest', at: null }],
+    })
+    expect(await list('?attendance=in')).toMatchObject({
+      total: 1,
+      rows: [{ name: data.name, at: expect.any(String) }],
+    })
     expect((await list('?q=.*')).total).toBe(0)
     await get(path + '/registrations?page=0').expect(400)
   })
@@ -331,6 +345,7 @@ describe('public registration', () => {
       { bucket: 9, registered: 0, checkedIn: 1 },
     ])
     expect(await get('/registrations')).toMatchObject({ total: 21, hasNext: true })
+    expect(await get('/registrations?attendance=out')).toMatchObject({ total: 20, hasNext: false })
     expect(await get('/registrations?page=2')).toMatchObject({
       total: 21,
       hasNext: false,
@@ -378,6 +393,7 @@ describe('public registration', () => {
       total: 0,
       registered: 2,
       percent: 0,
+      notCheckedIn: 2,
       recent: [],
     })
     const race = await Promise.all([
@@ -403,6 +419,7 @@ describe('public registration', () => {
     expect(summary.body).toMatchObject({
       total: 1,
       percent: 50,
+      notCheckedIn: 1,
       recent: [{ name: data.name, ending: first.code.slice(-4) }],
     })
     expect(summary.text).not.toContain(first.code)
@@ -1217,6 +1234,7 @@ it('traces both emailed tickets through one arrival, QR verification and an evid
   const dashboard = async () =>
     (await request(local).get('/api/dashboard').set('Cookie', reviewer).expect(200)).body
   expect((await dashboard()).totals.checkedIn).toBe(1)
+  expect((await dashboard()).totals.notCheckedIn).toBe(2)
   await write(path + '/close', { revision: event.revision }).expect(200)
   send.mockClear()
   await write(path + '/certificates/issue', { revision: 0 }).expect(200)

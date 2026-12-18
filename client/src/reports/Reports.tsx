@@ -34,6 +34,19 @@ function Stat({
     </article>
   )
 }
+function AttendanceStat({
+  counts,
+}: {
+  counts: Pick<Summary, 'checkedIn' | 'notCheckedIn' | 'attendance'>
+}) {
+  return (
+    <Stat icon="✓" label="Checked in" value={counts.checkedIn}>
+      {counts.attendance}% attendance
+      <span className="not-checked-in">{counts.notCheckedIn} not checked in</span>
+    </Stat>
+  )
+}
+
 function Rows({ events, compact = false }: { events: Summary[]; compact?: boolean }) {
   const rows = compact ? events.filter((row) => row.upcoming).slice(0, 3) : events
   return (
@@ -70,8 +83,8 @@ function Rows({ events, compact = false }: { events: Summary[]; compact?: boolea
                 </small>
                 {!compact && (
                   <small>
-                    {row.checkedIn} checked in · {row.attendance}% attendance · {row.issued}{' '}
-                    certificates issued
+                    {row.checkedIn} checked in · {row.notCheckedIn} not checked in ·{' '}
+                    {row.attendance}% attendance · {row.issued} certificates issued
                   </small>
                 )}
               </div>
@@ -186,9 +199,7 @@ export function EventList({ compact = false }: { compact?: boolean }) {
                 <Stat icon="♧" label="Total registrations" value={t.registered}>
                   {t.student} students · {t.external} external
                 </Stat>
-                <Stat icon="✓" label="Checked in" value={t.checkedIn}>
-                  {t.attendance}% attendance rate
-                </Stat>
+                <AttendanceStat counts={t} />
                 <Stat icon="▤" label="Certificates issued" value={t.issued}>
                   {t.eligible} eligible
                 </Stat>
@@ -236,7 +247,8 @@ function Attendees({ row }: { row: Summary }) {
         <div>
           <h3>Registered attendees</h3>
           <span>
-            {row.registered} people · {row.checkedIn} checked in
+            {row.registered} registered · {row.checkedIn} checked in · {row.notCheckedIn} not
+            checked in
           </span>
         </div>
         <div className="roster-filters">
@@ -245,6 +257,7 @@ function Attendees({ row }: { row: Summary }) {
             value={attendance}
             onChange={(e) => {
               setPage(1)
+              setQ('')
               setAttendance(e.target.value)
             }}
           >
@@ -268,6 +281,12 @@ function Attendees({ row }: { row: Summary }) {
       <EventData<Roster> key={query} path={'/events/' + row.id + '/registrations?' + query}>
         {({ rows, total, hasNext }) => (
           <>
+            <p className="sub" role="status">
+              {total} {total === 1 ? 'attendee' : 'attendees'}
+              {attendance === 'out' && ' not checked in'}
+              {attendance === 'in' && ' checked in'}
+              {q.trim() && ' matching “' + q.trim() + '”'}
+            </p>
             {rows.length ? (
               <div className="table-wrap" tabIndex={0}>
                 <table>
@@ -391,9 +410,7 @@ export function ReportTabs({
                   <Stat icon="♧" label="Registrations" value={row.registered}>
                     {row.capacity ? 'of ' + row.capacity + ' seats' : 'Unlimited seats'}
                   </Stat>
-                  <Stat icon="✓" label="Checked in" value={row.checkedIn}>
-                    {row.attendance}% attendance
-                  </Stat>
+                  <AttendanceStat counts={row} />
                   <Stat icon="▤" label="Certificates issued" value={row.issued}>
                     {row.eligible} eligible
                   </Stat>

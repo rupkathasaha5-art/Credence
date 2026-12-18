@@ -12,6 +12,7 @@ export const rosterFilter = z.strictObject({
 export type Counts = {
   registered: number
   checkedIn: number
+  notCheckedIn: number
   student: number
   external: number
   issued: number

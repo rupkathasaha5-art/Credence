@@ -20,6 +20,7 @@ export type DeskView = {
   desk: Desk
   total: number
   registered: number
+  notCheckedIn: number
   percent: number
   recent: { name: string; at: string; id: string; ending: string }[]
 }

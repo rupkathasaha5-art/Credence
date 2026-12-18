@@ -60,6 +60,7 @@ test('owners confirm revocation and lose download and retry controls', async ({ 
     student: 1,
     external: 0,
     checkedIn: 1,
+    notCheckedIn: 0,
     issued: 1,
     eligible: 1,
     feedback: 0,

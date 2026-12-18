@@ -23,6 +23,7 @@ test('offline reconciliation persists by account and event and resumes after int
           desk: { id: 'sample', name: 'Student workshop', timeZone: 'UTC' },
           recent: [],
           registered: 12,
+          notCheckedIn: 12,
           total: 0,
           percent: 0,
         },

@@ -6,6 +6,8 @@ Use **Collapse sidebar** beside the breadcrumb to give the page the full window 
 
 Open **Overview** at `/dashboard` to see registration totals, attendance, certificates issued, active events, recent activity and the next upcoming events. **View reports** opens the complete event list. Select an event to see its status, registration breakdown, attendance and staff count. **Attendees** supports name or email search and check-in filters. It displays masked ticket suffixes, local check-in times and certificate status. Only confirmed attendees with a recorded arrival at a closed event are eligible. Continue managing the queue under **Overview**.
 
+The **Checked in** card shows the attendance percentage and how many confirmed attendees have yet to check in. The check-in desk also shows this count. Waitlisted participants and unfilled seats are excluded. In **Attendees**, switching attendance groups clears the previous search and returns to page one. Enter a name or email after choosing the group to narrow the results. The result count covers all matching pages.
+
 The following endpoints require an organizer session. The server scopes every report to the current owner.
 
 | Request | Result |

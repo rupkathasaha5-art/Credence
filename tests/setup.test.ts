@@ -13,6 +13,20 @@ const env = {
 const app = createApp(readConfig(env))
 
 describe('server setup', () => {
+  it('sets production HTTPS and privacy headers and limits failed login attempts', async () => {
+    const origin = 'https://credence.example'
+    const production = createApp(readConfig({ ...env, NODE_ENV: 'production', APP_ORIGIN: origin }))
+    await request(production)
+      .get('/api/health')
+      .expect('Strict-Transport-Security', /max-age=[1-9]/)
+      .expect('Content-Security-Policy', /upgrade-insecure-requests/)
+      .expect('Cache-Control', 'no-store')
+      .expect('X-Content-Type-Options', 'nosniff')
+      .expect(503)
+    const attempt = () => request(production).post('/api/auth/login').set('Origin', origin).send({})
+    for (let i = 0; i < 20; i++) await attempt().expect(400)
+    await attempt().expect('Retry-After', /\d+/).expect(429)
+  })
   it('refuses startup with missing settings, a weak secret or insecure production origin', () => {
     expect(() => readConfig({})).toThrow(/MONGODB_URI/)
     expect(() => readConfig({ ...env, JWT_SECRET: 'weak' })).toThrow(/JWT_SECRET/)

@@ -16,8 +16,9 @@ SPEC.md defines the product and acceptance requirements. Each milestone is a sep
 - [x] **M9 · Templates, issuance and delivery** (SPEC 9, 14). Added per-event text, accent and logo customization, PDF previews, authenticated Cloudinary storage, owner downloads, checked-in-only batch issuance after closure, QR URLs and email attachments with retries. Verified PDF contents, QR decoding, access control, repeat issuance, failures and desktop/mobile previews. Lint, type checks, production build, 31 unit/API tests and 36 browser checks passed. Cloudinary and SMTP were simulated. Pushed in `d0fa4f2`.
 - [x] **M10 · Certificate verification** (SPEC 10). Public QR and manual lookup match issuance, closed event, confirmed registration and check-in. Only valid results show recipient and event details. Owners can permanently revoke and block further downloads and retries. Lint, type checks, production build, 33 unit/API tests and 42 desktop/mobile browser checks passed, including prototype comparison. Pushed in `26e8d70`.
 - [x] **M11 · Feedback and recap** (SPEC 11). Closed events collect anonymous feedback. The server redacts common identifiers, validates Gemini themes with Zod and rechecks each citation against event records. Owners can inspect evidence and save a revision-checked narrative alongside shared report figures. Lint, type checks, production build and 36 unit/API tests passed with simulated AI. All 42 browser checks passed across the full run and the desktop/mobile prototype rerun. Pushed in `17cc3c2`.
-- [x] **M12 · Offline check-in** (SPEC 12). Opt-in IndexedDB queues isolate each account and event. Manual reconciliation rechecks current access, preserves previous arrivals and distinguishes accepted, rejected and review outcomes. Tested disconnection, reload after reconnecting, lost access, account changes, collisions and interrupted sync. Lint, type checks, production build, 36 unit/API tests and 46 desktop/mobile checks passed across the full run and targeted rerun. Paused for push confirmation.
-- [ ] **M13 · Release review** (SPEC 15 and acceptance criteria). Run the full scenario below, keyboard and focus tests, mobile and desktop comparisons for all eight reference screens, contrast and loading, empty, success and error checks. Review secrets, rate limits, HTTPS, deployment configuration and docs. Obtain approval before deploying or provisioning paid resources, then smoke-test authorized environments.
+- [x] **M12 · Offline check-in** (SPEC 12). Opt-in IndexedDB queues isolate each account and event. Manual reconciliation rechecks current access, preserves previous arrivals and distinguishes accepted, rejected and review outcomes. Tested disconnection, reload after reconnecting, lost access, account changes, collisions and interrupted sync. Lint, type checks, production build, 36 unit/API tests and 46 desktop/mobile checks passed across the full run and targeted rerun. Pushed in `9563149`.
+- [x] **M13 · Local release review** (SPEC 15 and acceptance criteria). Lint, types, production build, 38 unit/API tests and 52 desktop/mobile checks passed. Reviewed all eight prototype screens, keyboard focus, sampled increased contrast, loading, empty, success and error states. Checked secrets, HTTPS configuration, security headers, rate limiting and documentation. Paused for push confirmation.
+- [ ] **Deferred by request · Deployment and live smoke tests.** Confirm public HTTPS origin, proxy handling, rate limits and provider configuration for the selected host. Obtain explicit approval before provisioning, deploying or testing live integrations.
 
 ## Architecture and boundaries
 
@@ -68,8 +69,16 @@ All routes below use `/api`. Validate path, query and body on the server. Use JS
 - Choose an SMTP sandbox, AI provider and Cloudinary account before live integration checks. Local tests require no production credentials.
 - The user creates the remote and provides its URL. Keep local setup independent of GitHub availability. Obtain separate explicit approval for each commit and push.
 
+## Manual testing follow-up
+
+- [x] 1. Update public event results as the name, venue or event type changes. Preserve keyboard focus and reset pagination.
+- [ ] 2. Improve visibility of waitlist, cover and similar controls.
+- [ ] 3. Fix waitlist status checks.
+- [ ] 4. Make the sidebar collapsible.
+- [ ] 5. Show the not-checked-in count and fix the attendance filter.
+
 ## Review and release evidence
 
 At each feature, run lint, type checks, unit and integration tests, production build and relevant Playwright flows. Review permission failures, leaked secrets, private data and ignored files. Update this checklist and README, report results and unresolved issues, and remind the user to commit and push with a suggested message.
 
-For final acceptance, register a student and an external attendee, inspect both emailed tickets, scan one twice and against another event, and confirm one dashboard arrival. Close the event, verify the issued PDF via its QR and prove the no-show has no certificate. Trace a repeated feedback theme to its source responses, reject an unsupported ID and compare the recap with the dashboard.
+The local acceptance scenario decoded both student and external ticket attachments from captured mail. Duplicate and wrong-event scans left one dashboard arrival. After closure only the attendee received a PDF, and its QR resolved to a valid verification record. A repeated feedback theme traced to both source responses. The server rejected a fabricated ID and returned recap figures matching the dashboard. Mail, cloud storage and AI used test substitutes.

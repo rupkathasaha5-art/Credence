@@ -1172,3 +1172,101 @@ describe('feedback and recap', () => {
     expect(await Recap.countDocuments({ eventId: event.id })).toBe(1)
   })
 })
+
+it('traces both emailed tickets through one arrival, QR verification and an evidence-backed recap', async () => {
+  const reviewer = await account('release')
+  const send = vi.fn<Mailer>(async () => undefined)
+  const themes = vi.fn<Analyze>()
+  const local = createApp(config, false, store, send, assets, themes)
+  const write = (path: string, body: object) =>
+    request(local)
+      .post('/api/' + path)
+      .set('Cookie', reviewer)
+      .set('Origin', origin)
+      .send(body)
+  const publish = async (): Promise<ManagedEvent> => {
+    const draft = (await write('events', fields).expect(201)).body.event
+    return (await write('events/' + draft.id + '/publish', { revision: 0 }).expect(200)).body.event
+  }
+  const event = await publish()
+  const path = 'events/' + event.id
+  const register = async (target: ManagedEvent, name: string, type: string) =>
+    (
+      await write('public/events/' + target.slug + '/registrations', {
+        type,
+        name,
+        email: name + '@example.org',
+      }).expect(201)
+    ).body
+  const student = await register(event, 'student', 'student')
+  const guest = await register(event, 'visitor', 'external')
+  expect(student.code).not.toEqual(guest.code)
+  expect(send).toHaveBeenCalledTimes(2)
+  for (const ticket of [student, guest]) {
+    const message = send.mock.calls.find(([item]) => item.to === ticket.email)![0]
+    const png = message.attachments[0]!.content
+    expect(ticket.qr).toBe('data:image/png;base64,' + png.toString('base64'))
+    const { width, height, data } = PNG.sync.read(png)
+    expect(jsQR(new Uint8ClampedArray(data), width, height)?.data).toBe(ticket.code)
+  }
+  const foreign = await register(await publish(), 'foreign', 'student')
+  const scan = (code: string) => write('check-in/' + event.id, { code, source: 'camera' })
+  expect((await scan(student.code).expect(201)).body.status).toBe('accepted')
+  expect((await scan(student.code).expect(200)).body.status).toBe('used')
+  await scan(foreign.code).expect(200, { status: 'wrong-event' })
+  const dashboard = async () =>
+    (await request(local).get('/api/dashboard').set('Cookie', reviewer).expect(200)).body
+  expect((await dashboard()).totals.checkedIn).toBe(1)
+  await write(path + '/close', { revision: event.revision }).expect(200)
+  send.mockClear()
+  await write(path + '/certificates/issue', { revision: 0 }).expect(200)
+  expect(send).toHaveBeenCalledTimes(1)
+  const message = send.mock.calls[0]![0]
+  expect(message.to).toBe(student.email)
+  expect(await Certificate.countDocuments({ eventId: event.id })).toBe(1)
+  const pdf = getDocument({
+    data: new Uint8Array(message.attachments[0]!.content),
+    useSystemFonts: true,
+  })
+  try {
+    const page = await (await pdf.promise).getPage(1)
+    const viewport = page.getViewport({ scale: 2 })
+    const canvas = createCanvas(viewport.width, viewport.height)
+    await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    const url = new URL(jsQR(pixels.data, canvas.width, canvas.height)!.data)
+    expect(url.origin).toBe(origin)
+    const verified = await request(local)
+      .get('/api' + url.pathname)
+      .expect(200)
+    expect(verified.body).toMatchObject({ status: 'valid', recipient: student.name })
+  } finally {
+    await pdf.destroy()
+  }
+  const texts = ['Great practical labs', 'More labs please', 'The venue was quiet']
+  const ids: string[] = []
+  for (const text of texts)
+    ids.push(
+      (await write('public/events/' + event.slug + '/feedback', { text }).expect(201)).body.id,
+    )
+  const supported = { title: 'Attendees valued practical labs', ids: ids.slice(0, 2) }
+  themes.mockResolvedValueOnce({
+    themes: [supported, { title: 'Lunch was excellent', ids: ['F000000000000'] }],
+  })
+  await write(path + '/themes', { revision: 0 }).expect(422)
+  themes.mockResolvedValueOnce({ themes: [supported] })
+  const recap = (await write(path + '/themes', { revision: 0 }).expect(200)).body
+  expect(recap.themes[0].evidence).toEqual(ids.slice(0, 2).map((id, i) => ({ id, text: texts[i] })))
+  const row = (await dashboard()).events.find((item: ManagedEvent) => item.id === event.id)
+  const figures = {
+    registered: 2,
+    student: 1,
+    external: 1,
+    checkedIn: 1,
+    issued: 1,
+    feedback: 3,
+    attendance: 50,
+  }
+  expect(row).toMatchObject(figures)
+  expect(recap.figures).toMatchObject(figures)
+}, 30000)

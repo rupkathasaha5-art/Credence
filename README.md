@@ -47,6 +47,8 @@ Event owners can open **Manage certificates** and choose **Revoke** next to an i
 
 ## Finding events
 
+Search results update after a short typing pause. Deleting the search text keeps the selected event type. Changing the event type applies immediately. **Clear** resets both filters. Each change returns to the first page.
+
 The home page at `/` introduces Credence and shows up to three upcoming published events. Choose **Explore events** to browse the directory at `/events` without signing in. Search by event name or venue, filter by event type, and share the resulting URL. The list is ordered by start time. **Create event** opens the builder for an organizer and takes guests through account creation first.
 
 The public API at `GET /api/public/events` accepts optional `q` (literal search, up to 80 characters), `type`, and `page` (starting at 1). It returns `events` and `hasNext` with 12 events per page. The home page uses `upcoming=yes` to request three future events. The server sends only public event fields.
@@ -170,7 +172,17 @@ Keep secrets on the server. Never use a `VITE_` prefix for credentials. Producti
 
 Build before running browser tests. Windows uses installed Chrome by default. Set `PLAYWRIGHT_CHANNEL=msedge` for Edge. Other systems use `npx playwright install chromium`. Tests launch temporary databases and do not consume Atlas settings. GitHub Actions runs these checks from the lockfile on pushes and pull requests.
 
-Playwright compares sign-in and event builder layouts and computed styles against the local HTML reference when present in Downloads. Use `CREDENCE_REFERENCE` to specify a different local path. CI can run without that file.
+Playwright compares selected components on all eight reference screens at desktop and mobile sizes. These cover sign-in, dashboard, event builder, public event, ticket, event management, check-in and certificate verification. The local HTML reference stays in Downloads. Use `CREDENCE_REFERENCE` to specify a different local path. CI skips those comparisons when the file is absent.
+
+For the public event banner, a short first paragraph of up to 180 characters followed by a blank line and more text becomes the introduction. The remaining text appears under **About the event**. Single-paragraph descriptions stay together. A trailing four-digit year uses the prototype’s coral accent.
+
+## Local release review
+
+Run `npm run check` followed by `npm run test:e2e`. The acceptance scenario in `tests/events.test.ts` decodes the student and external attendee ticket attachments, checks one arrival against duplicate and wrong-event scans, and verifies the QR in the single issued certificate PDF. It also checks that unsupported evidence fails and recap figures match the dashboard. The tests use temporary MongoDB instances, captured mail and simulated storage and AI. They do not exercise live providers.
+
+Browser checks cover keyboard registration, focus visibility, increased contrast on sign-in, loading and error recovery, empty states, and successful submissions. The contrast checks sample specific controls and text. They do not establish full accessibility compliance.
+
+Deployment and live smoke tests are deferred. Before going live, set the exact public HTTPS origin for cookies, write requests, invitations and verification links. Use separate server credentials for production. Check the hosting proxy configuration before relying on IP limits. Express currently uses the direct peer address, and rate counters are local to each process. Verify the public health endpoint, session cookies, real email delivery and private file access on an authorized environment.
 
 ## Modules and integrations
 

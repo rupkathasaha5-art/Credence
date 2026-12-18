@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   types,
@@ -144,6 +145,23 @@ export function Discover() {
     page: params.get('page') ?? undefined,
   })
   const { q, type, page = 1 } = parsed.success ? parsed.data : {}
+  const [draft, setDraft] = useState<{ params: URLSearchParams; value: string }>()
+  const search = draft?.params === params ? draft.value : (params.get('q') ?? '')
+  const applyFilters = useCallback(
+    (value: string, category = '') => {
+      setDraft(undefined)
+      const next = new URLSearchParams()
+      if (value.trim()) next.set('q', value)
+      if (category) next.set('type', category)
+      if (next.toString() !== params.toString()) setParams(next, { replace: true })
+    },
+    [params, setParams],
+  )
+  useEffect(() => {
+    if (draft?.params !== params) return
+    const timer = window.setTimeout(() => applyFilters(draft.value, type), 250)
+    return () => window.clearTimeout(timer)
+  }, [applyFilters, draft, params, type])
   const filters = new URLSearchParams()
   if (q) filters.set('q', q)
   if (type) filters.set('type', type)
@@ -171,13 +189,9 @@ export function Discover() {
         <form
           className="search-events"
           role="search"
-          key={params.toString()}
           onSubmit={(e) => {
             e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            const search = String(form.get('q')).trim(),
-              category = String(form.get('type'))
-            setParams({ ...(search && { q: search }), ...(category && { type: category }) })
+            applyFilters(search.trim(), type)
           }}
         >
           <div className="field">
@@ -187,13 +201,23 @@ export function Discover() {
               maxLength={80}
               id="event-query"
               name="q"
-              defaultValue={q}
+              value={search}
+              onChange={(event) => {
+                const value = event.target.value
+                if (value.trim()) setDraft({ params, value })
+                else applyFilters('', type)
+              }}
               placeholder="Search events"
             />
           </div>
           <div className="field">
             <label htmlFor="category">Event type</label>
-            <select name="type" id="category" defaultValue={type ?? ''}>
+            <select
+              name="type"
+              id="category"
+              value={type ?? ''}
+              onChange={(event) => applyFilters(search.trim(), event.target.value)}
+            >
               <option value="">All types</option>
               {types.map((t) => (
                 <option key={t}>{t}</option>
@@ -202,7 +226,7 @@ export function Discover() {
           </div>
           <button className="btn">Search</button>
           {params.size > 0 && (
-            <Link className="btn ghost" to="/events">
+            <Link className="btn ghost" to="/events" onClick={() => setDraft(undefined)}>
               Clear
             </Link>
           )}

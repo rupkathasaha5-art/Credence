@@ -105,7 +105,7 @@ export function RegistrationForm({
       <p className="sub">
         {waiting
           ? 'All seats are taken. Joining the waitlist does not guarantee a seat.'
-          : 'It’s free to attend. Enter your details to reserve a seat.'}
+          : 'It’s free to attend. Your QR ticket arrives after registration.'}
       </p>
       <form onSubmit={submit} aria-busy={busy}>
         <div className="form-grid">

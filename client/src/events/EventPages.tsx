@@ -218,6 +218,13 @@ function Controls({ initial, notify }: { initial: ManagedEvent; notify: Notify }
   )
 }
 
+function publicDescription(description: string) {
+  const [first, ...rest] = description.trim().split(/\r?\n\s*\r?\n/)
+  return first && first.length <= 180 && rest.length
+    ? { intro: first, body: rest.join('\n\n') }
+    : { intro: '', body: description }
+}
+
 export function PublicEvent({
   organizer,
   onTicket,
@@ -228,64 +235,78 @@ export function PublicEvent({
   const { slug } = useParams()
   return (
     <EventData<{ event: EventDetails }> path={'/public/events/' + slug}>
-      {({ event }) => (
-        <>
-          <div className="headrow">
-            <div className="crumb">
-              <Link to="/events">Explore events</Link> <span>/</span> {event.name}
-            </div>
-            {organizer && (
-              <Link className="btn ghost small" to="/manage">
-                ← Organizer view
-              </Link>
-            )}
-          </div>
-          <div className="public-layout">
-            <article>
-              <div className="banner">
-                <span className="eyebrow">
-                  <i className="dot" />
-                  {
-                    {
-                      closed: 'EVENT CLOSED',
-                      open: 'REGISTRATION OPEN',
-                      full: 'EVENT FULL',
-                      waitlist: 'WAITLIST OPEN',
-                    }[event.availability]
-                  }
-                </span>
-                <h1>{event.name}</h1>
-                <div className="chips">
-                  <span className="pill">✦ {event.type}</span>
-                  <span className="pill">◷ {schedule(event)}</span>
-                  <span className="pill">⌖ {event.venue}</span>
-                </div>
-                <div className="public-art">
-                  {event.coverUrl ? <img alt="Event cover" src={event.coverUrl} /> : '✧　⌘　✧'}
-                </div>
+      {({ event }) => {
+        const { intro, body } = publicDescription(event.description)
+        const year = event.name.match(/\s+\d{4}$/)?.[0]
+        return (
+          <>
+            <div className="headrow">
+              <div className="crumb">
+                <Link to="/events">Explore events</Link> <span>/</span> {event.name}
               </div>
-              <article className="card event-info">
-                <h3>About the event</h3>
-                <p className="sub event-summary">{event.description}</p>
-                <hr className="divider" />
-                <div className="layout-even">
-                  <div>
-                    <b>Capacity</b>
-                    <p className="fine">{event.capacity ?? 'Unlimited'}</p>
+              {organizer && (
+                <Link className="btn ghost small" to="/manage">
+                  ← Organizer view
+                </Link>
+              )}
+            </div>
+            <div className="public-layout">
+              <article>
+                <div className="banner">
+                  <span className="eyebrow">
+                    <i className="dot" />
+                    {
+                      {
+                        closed: 'EVENT CLOSED',
+                        open: 'REGISTRATION OPEN',
+                        full: 'EVENT FULL',
+                        waitlist: 'WAITLIST OPEN',
+                      }[event.availability]
+                    }
+                  </span>
+                  <h1>
+                    {year ? (
+                      <>
+                        {event.name.slice(0, -year.length)}
+                        <span style={{ color: 'var(--coral-dark)' }}>{year}</span>
+                      </>
+                    ) : (
+                      event.name
+                    )}
+                  </h1>
+                  {intro && <p className="sub">{intro}</p>}
+                  <div className="chips">
+                    <span className="pill">✦ {event.type}</span>
+                    <span className="pill">◷ {schedule(event)}</span>
+                    <span className="pill">⌖ {event.venue}</span>
                   </div>
-                  <div>
-                    <b>Who can join</b>
-                    <p className="fine">
-                      {event.audience.map((key) => audienceNames[key]).join(' · ')}
-                    </p>
+                  <div className="public-art">
+                    {event.coverUrl ? <img alt="Event cover" src={event.coverUrl} /> : '✧　⌘　✧'}
                   </div>
                 </div>
+                <article className="card event-info">
+                  <h3>About the event</h3>
+                  <p className="sub event-summary">{body}</p>
+                  <hr className="divider" />
+                  <div className="layout-even">
+                    <div>
+                      <b>Capacity</b>
+                      <p className="fine">{event.capacity ?? 'Unlimited'}</p>
+                    </div>
+                    <div>
+                      <b>Who can join</b>
+                      <p className="fine">
+                        {event.audience.map((key) => audienceNames[key]).join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+                </article>
               </article>
-            </article>
-            <RegistrationForm onTicket={onTicket} event={event} />
-          </div>
-        </>
-      )}
+              <RegistrationForm onTicket={onTicket} event={event} />
+            </div>
+          </>
+        )
+      }}
     </EventData>
   )
 }

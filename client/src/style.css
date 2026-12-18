@@ -97,8 +97,38 @@ button:disabled {
   outline: 3px solid #7253a4;
   outline-offset: 3px;
 }
-.field input:focus-visible {
+.field :is(input, select, textarea):focus-visible {
   border-color: #7253a4;
+  outline: 3px solid #7253a4;
+  outline-offset: 2px;
+}
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #453c53;
+  }
+  .app
+    :is(
+      .status,
+      .pill,
+      .eyebrow,
+      .fine,
+      .text-link,
+      .sub,
+      .hint,
+      .nav button,
+      .trend,
+      .activity-item small
+    ) {
+    color: var(--ink);
+  }
+  .field :is(input, select, textarea),
+  .btn.ghost {
+    border-color: #544466;
+  }
+  .field ::placeholder {
+    color: #544466;
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -233,6 +233,52 @@ if (existsSync(source)) {
         .toEqual(await appearance(reference.locator(target).first()))
     }
   })
+  test('public event and registration match the local reference', async ({ page, context }) => {
+    const reference = await context.newPage()
+    await reference.goto(pathToFileURL(source).href)
+    await reference
+      .locator('[data-screen=public-event]')
+      .first()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    const sample = reference.locator('#screen-public-event')
+    const event = {
+      slug: 'preview',
+      name: await sample.locator('h1').innerText(),
+      description: (await sample.locator('article .sub').allInnerTexts()).join('\n\n'),
+      venue: 'IIT (ISM) Dhanbad',
+      type: 'Conference',
+      availability: 'open',
+      audience: ['student', 'external'],
+      startAt: '2026-04-28T09:30:00Z',
+      timeZone: 'UTC',
+    }
+    await page.route('**/api/auth/me', (route) =>
+      route.fulfill({ json: { user: { role: 'organizer', name: 'Organizer', id: 'owner' } } }),
+    )
+    await page.route('**/api/public/events/preview', (route) => route.fulfill({ json: { event } }))
+    await page.goto('/events/preview')
+    await expect(page.getByLabel('Full name')).toBeVisible()
+    for (const tab of [page, reference])
+      await tab.addStyleTag({ content: '*{animation:none!important;transition:none!important}' })
+    for (const selector of [
+      '.banner',
+      '.banner h1',
+      '.banner .sub',
+      '.chips',
+      'aside.card',
+      '.form-grid',
+      'input[type=email]',
+      'select',
+      '.btn.wide',
+    ]) {
+      expect
+        .soft(await appearance(page.locator('.public-layout ' + selector)), selector)
+        .toEqual(await appearance(sample.locator(selector)))
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()?.width,
+    )
+  })
   test('ticket matches the local reference after retrying email', async ({ page, context }) => {
     const reference = await context.newPage()
     await reference.goto(pathToFileURL(source).href)
@@ -243,6 +289,7 @@ if (existsSync(source)) {
     const slug = 'sample'
     const event = {
       slug,
+      description: 'A student conference.',
       name: 'Spring Tech Summit 2026',
       venue: 'IIT (ISM) Dhanbad · Main Auditorium',
       availability: 'open',

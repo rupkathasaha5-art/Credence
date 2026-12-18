@@ -2,6 +2,8 @@
 
 ## Organizer reports
 
+Use **Collapse sidebar** beside the breadcrumb to give the page the full window width. Use **Expand sidebar** in the same spot to bring navigation back. The browser remembers your choice. At widths of 720 pixels or less, **Open menu** shows the mobile drawer.
+
 Open **Overview** at `/dashboard` to see registration totals, attendance, certificates issued, active events, recent activity and the next upcoming events. **View reports** opens the complete event list. Select an event to see its status, registration breakdown, attendance and staff count. **Attendees** supports name or email search and check-in filters. It displays masked ticket suffixes, local check-in times and certificate status. Only confirmed attendees with a recorded arrival at a closed event are eligible. Continue managing the queue under **Overview**.
 
 The following endpoints require an organizer session. The server scopes every report to the current owner.

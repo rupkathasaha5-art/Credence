@@ -26,6 +26,8 @@ const pages = [
   ['↪', 'Sign in', '/login'],
 ] as const
 
+const sidebarPreference = 'credence.sidebar.collapsed'
+
 type Props = {
   hasTicket: boolean
   user: PublicUser | null
@@ -66,6 +68,13 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
               ? 'Edit event'
               : (active?.[1] ?? 'Credence')
   const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(sidebarPreference) === 'true'
+    } catch {
+      return false
+    }
+  })
   const toggle = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const side = useRef<HTMLElement>(null)
@@ -107,6 +116,19 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
     restoreFocus.current = true
     setOpen(false)
   }
+  function toggleSidebar() {
+    if (mobile) {
+      setOpen(true)
+      return
+    }
+    setCollapsed(!collapsed)
+    try {
+      localStorage.setItem(sidebarPreference, String(!collapsed))
+    } catch {
+      // The current page still works when the browser blocks storage.
+    }
+  }
+  const toggleLabel = mobile ? 'Open menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   function go(path: string) {
     if (open) closeMenu()
     if (path === '/login' && user) return signOut()
@@ -132,7 +154,7 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
   }
   return (
     <div
-      className="app"
+      className={!mobile && collapsed ? 'app sidebar-collapsed' : 'app'}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') closeMenu()
       }}
@@ -209,13 +231,30 @@ export function Shell({ hasTicket, user, message, notify, signOut, busy, childre
           <div className="flex items-center gap-3">
             <button
               ref={toggle}
-              className="icon-btn mobile-menu"
-              onClick={() => setOpen(true)}
-              aria-expanded={open}
+              className="icon-btn sidebar-toggle"
+              onClick={toggleSidebar}
+              aria-expanded={mobile ? open : !collapsed}
               aria-controls="sidebar"
-              aria-label="Open menu"
+              aria-label={toggleLabel}
+              title={toggleLabel}
             >
-              ☰
+              {mobile || collapsed ? (
+                '☰'
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  width="26"
+                  height="26"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m10 5-7 7 7 7m10-14-7 7 7 7" />
+                </svg>
+              )}
             </button>
             <div className="crumb">
               Credence <span>/</span> <b>{title}</b>

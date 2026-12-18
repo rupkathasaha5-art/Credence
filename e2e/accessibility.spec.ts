@@ -1,5 +1,35 @@
 import { expect, test, type Locator } from '@playwright/test'
 
+test('sidebar preference survives reload and mobile navigation', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 820, height: 1024 })
+  await page.goto('/events')
+  const sidebar = page.locator('#sidebar')
+  const collapse = page.getByRole('button', { name: 'Collapse sidebar' })
+  const expand = page.getByRole('button', { name: 'Expand sidebar' })
+  await expect(sidebar).toBeVisible()
+  await expect(collapse).toHaveCSS('background-color', 'rgb(255, 112, 91)')
+  await expect(collapse.locator('svg')).toHaveCSS('width', '26px')
+  await collapse.press('Enter')
+  await expect(sidebar).toBeHidden()
+  await expect(expand).toBeFocused()
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expect
+    .poll(() => page.locator('main').evaluate((main) => main.clientWidth))
+    .toBe(page.viewportSize()!.width)
+  await page.reload()
+  await expect(expand).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 840 })
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Home' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.setViewportSize({ width: 900, height: 840 })
+  await expand.click()
+  await expect(sidebar).toBeVisible()
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+  await page.reload()
+  await expect(collapse).toBeVisible()
+})
+
 async function visibleFocus(control: Locator) {
   await expect(control).toBeFocused()
   await expect(control).toHaveCSS('outline-style', 'solid')
